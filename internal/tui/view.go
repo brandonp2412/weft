@@ -175,6 +175,9 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		}
 		if m.settings.ImagePreviews && !msg.Redacted && msg.Kind == "m.image" {
 			lines, tile := m.timelinePreview(msg, width)
+			if last := len(m.rendered) - 1; last >= start && strings.TrimSpace(ansi.Strip(m.rendered[last])) != "" {
+				m.rendered = append(m.rendered, "")
+			}
 			if tile.image != nil {
 				m.timelineTiles = append(m.timelineTiles, timelineTile{len(m.rendered), tile})
 			}
