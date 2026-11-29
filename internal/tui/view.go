@@ -28,7 +28,7 @@ var (
 	accentStyle = lipgloss.NewStyle().Foreground(teal)
 	quoteStyle  = lipgloss.NewStyle().Foreground(quoteColor).Italic(true)
 	codeStyle   = lipgloss.NewStyle().Foreground(teal).Background(codeBG)
-	linkStyle   = lipgloss.NewStyle().Foreground(teal).Underline(true)
+	linkStyle   = lipgloss.NewStyle().Foreground(teal)
 )
 
 var (
