@@ -130,10 +130,6 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		if msg.Kind == "m.emote" {
 			text = "* " + name + " " + text
 		}
-		switch msg.Kind {
-		case "m.file", "m.audio", "m.video", "m.sticker":
-			text = "↧ " + text + "  [attachment · /download selected]"
-		}
 		if msg.Redacted {
 			text = "[message deleted]"
 		}
