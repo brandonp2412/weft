@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"bytes"
+	"encoding/binary"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -11,6 +14,52 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 )
+
+func TestDecodePreviewJPEGOrientation(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 3, 2))
+	copy(img.Pix, []byte{0, 50, 100, 150, 200, 250})
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	original := decodePreview(encoded.Bytes())
+	if original == nil {
+		t.Fatal("could not decode fixture")
+	}
+	for i, want := range [][6]int{
+		{0, 1, 2, 3, 4, 5},
+		{2, 1, 0, 5, 4, 3},
+		{5, 4, 3, 2, 1, 0},
+		{3, 4, 5, 0, 1, 2},
+		{0, 3, 1, 4, 2, 5},
+		{3, 0, 4, 1, 5, 2},
+		{5, 2, 4, 1, 3, 0},
+		{2, 5, 1, 4, 0, 3},
+	} {
+		orientation := i + 1
+		// APP1 EXIF with a little-endian TIFF directory containing one SHORT.
+		exif := []byte{
+			0xff, 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0,
+			'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0,
+			0x12, 1, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		}
+		binary.LittleEndian.PutUint16(exif[28:], uint16(orientation))
+		data := bytes.Join([][]byte{encoded.Bytes()[:2], exif, encoded.Bytes()[2:]}, nil)
+		got := decodePreview(data)
+		width, height := 3, 2
+		if orientation >= 5 {
+			width, height = height, width
+		}
+		if got == nil || got.Bounds() != image.Rect(0, 0, width, height) {
+			t.Fatalf("orientation %d: expected %dx%d image, got %v", orientation, width, height, got)
+		}
+		for j, pixel := range want {
+			if got.NRGBAAt(j%width, j/width) != original.NRGBAAt(pixel%3, pixel/3) {
+				t.Fatalf("orientation %d: wrong pixel at index %d", orientation, j)
+			}
+		}
+	}
+}
 
 func TestStagedImagePreviewSetting(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.png")

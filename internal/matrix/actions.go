@@ -23,6 +23,8 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
+
+	"weft/internal/media"
 )
 
 func (b *Backend) Text(room, body string, emote bool, reply, thread, edit string) error {
@@ -175,8 +177,7 @@ func (b *Backend) UploadBytesWithCaption(ctx context.Context, room, name, mimeTy
 	if strings.HasPrefix(mimeType, "image/") {
 		c.MsgType = event.MsgImage
 		if dimensions, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
-			c.Info.Width = dimensions.Width
-			c.Info.Height = dimensions.Height
+			c.Info.Width, c.Info.Height = media.JPEGOrientation(data).Size(dimensions.Width, dimensions.Height)
 		}
 	}
 	if strings.HasPrefix(mimeType, "audio/") {

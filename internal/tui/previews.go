@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"golang.org/x/image/draw"
+	"weft/internal/media"
 	"weft/internal/store"
 )
 
@@ -51,14 +52,44 @@ func decodePreview(data []byte) *image.NRGBA {
 	if bounds.Empty() {
 		return nil
 	}
-	width, height := previewSize(bounds.Dx(), bounds.Dy(), min(bounds.Dx(), maxPreviewWidth), min(bounds.Dy(), maxPreviewHeight))
+	orientation := media.JPEGOrientation(data)
+	uprightWidth, uprightHeight := orientation.Size(bounds.Dx(), bounds.Dy())
+	width, height := previewSize(uprightWidth, uprightHeight, min(uprightWidth, maxPreviewWidth), min(uprightHeight, maxPreviewHeight))
+	width, height = orientation.Size(width, height)
 	thumb := image.NewNRGBA(image.Rect(0, 0, width, height))
 	if width == bounds.Dx() && height == bounds.Dy() {
 		draw.Draw(thumb, thumb.Bounds(), source, bounds.Min, draw.Src)
 	} else {
 		draw.CatmullRom.Scale(thumb, thumb.Bounds(), source, bounds, draw.Src, nil)
 	}
-	return thumb
+	if orientation == 1 {
+		return thumb
+	}
+	uprightWidth, uprightHeight = orientation.Size(width, height)
+	upright := image.NewNRGBA(image.Rect(0, 0, uprightWidth, uprightHeight))
+	for y := range height {
+		for x := range width {
+			var dx, dy int
+			switch orientation {
+			case 2:
+				dx, dy = width-1-x, y
+			case 3:
+				dx, dy = width-1-x, height-1-y
+			case 4:
+				dx, dy = x, height-1-y
+			case 5:
+				dx, dy = y, x
+			case 6:
+				dx, dy = height-1-y, x
+			case 7:
+				dx, dy = height-1-y, width-1-x
+			case 8:
+				dx, dy = y, width-1-x
+			}
+			upright.SetNRGBA(dx, dy, thumb.NRGBAAt(x, y))
+		}
+	}
+	return upright
 }
 
 func previewSize(width, height, maxWidth, maxHeight int) (int, int) {
