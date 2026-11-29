@@ -119,6 +119,27 @@ func (m *Model) pasteClipboard() tea.Cmd {
 	}
 }
 
+type copyMessageResult struct{ err error }
+
+func copyMessage(ctx context.Context, body string) tea.Cmd {
+	return func() tea.Msg {
+		var err error
+		if os.Getenv("WAYLAND_DISPLAY") != "" {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "wl-copy", "--type", "text/plain;charset=utf-8")
+			cmd.Stdin = strings.NewReader(body)
+			err = cmd.Run()
+		} else {
+			err = clipboard.WriteAll(body)
+		}
+		if err != nil {
+			err = fmt.Errorf("could not copy message: %w", err)
+		}
+		return copyMessageResult{err: err}
+	}
+}
+
 func readClipboard(ctx context.Context, allowImages bool) clipboardResult {
 	if os.Getenv("WAYLAND_DISPLAY") == "" {
 		text, err := clipboard.ReadAll()

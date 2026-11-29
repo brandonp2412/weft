@@ -77,6 +77,7 @@ type Model struct {
 	sixelSupported        bool
 	cellWidth, cellHeight int
 	timelineTiles         []timelineTile
+	timelineCopy          map[int]string
 	historyBusy           bool
 	limit                 int
 	scroll                int
@@ -608,6 +609,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.previewOrder = append(m.previewOrder, v.eventID)
 		m.renderTimelineAtAnchor()
 		return m, nil
+	case copyMessageResult:
+		if v.err != nil {
+			m.fail(v.err)
+		} else {
+			m.status, m.statusError = "Message copied to clipboard", false
+		}
+		return m, nil
 	case clipboardResult:
 		if v.request != m.clipboardRequest {
 			return m, nil
@@ -861,12 +869,23 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}()
 		}
 	case tea.MouseClickMsg:
-		if v.Button != tea.MouseLeft || m.mode != "" || m.height < 14 || m.sidebarWidth() == 0 || v.X < 0 || v.X >= m.sidebarWidth()-1 || v.Y < 4 {
+		if v.Button != tea.MouseLeft || m.mode != "" || m.width < 36 || m.height < 14 {
 			return m, nil
 		}
-		start, end := m.sidebarRoomRange()
-		index := start + v.Y - 4
-		if index < end {
+		start, end := m.visibleTimeline()
+		row := start + v.Y - timelineTop
+		column := v.X - m.sidebarWidth()
+		if row >= start && row < end && column >= copyMessageColumn && column < copyMessageColumn+len(copyMessageButton) {
+			if body, ok := m.timelineCopy[row]; ok {
+				return m, copyMessage(m.ctx, body)
+			}
+		}
+		if v.X < 0 || v.X >= m.sidebarWidth()-1 || v.Y < 4 {
+			return m, nil
+		}
+		roomStart, roomEnd := m.sidebarRoomRange()
+		index := roomStart + v.Y - 4
+		if index < roomEnd {
 			m.switchRoom(m.rooms[index].ID)
 			return m, m.autoRead()
 		}

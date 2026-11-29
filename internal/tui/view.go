@@ -65,6 +65,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 	m.nextQueuedAt = time.Time{}
 	m.rendered = nil
 	m.timelineTiles = nil
+	m.timelineCopy = nil
 	m.spans = map[string][2]int{}
 	width := max(10, m.mainWidth()-6)
 	date := ""
@@ -125,7 +126,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			}
 			m.rendered = append(m.rendered, accentStyle.Render("    ↳ ")+quoteStyle.Render(clip(label, width)))
 		}
-		text := clean(msg.Body)
+		text := msg.Body
 		if msg.Kind == "m.emote" {
 			text = "* " + name + " " + text
 		}
@@ -141,7 +142,9 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			// Reserve space for delivery labels so acknowledgements keep the same wrapping.
 			bodyWidth = max(10, width-len("  retrying  edited"))
 		}
-		m.rendered = append(m.rendered, renderMessageBody(text, bodyWidth)...)
+		body := renderMessageBody(text, bodyWidth)
+		clipped := len(body) > messagePreviewRows
+		m.rendered = append(m.rendered, body[:min(len(body), messagePreviewRows)]...)
 		if grouped {
 			if start == len(m.rendered) {
 				m.rendered = append(m.rendered, "  ")
@@ -162,6 +165,13 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			} else {
 				m.rendered = append(m.rendered, badgeStyle.Render(clip("  "+badge, m.mainWidth()-2)))
 			}
+		}
+		if clipped {
+			if m.timelineCopy == nil {
+				m.timelineCopy = make(map[int]string)
+			}
+			m.timelineCopy[len(m.rendered)] = msg.Body
+			m.rendered = append(m.rendered, dimStyle.Render("    … ")+accentStyle.Bold(true).Render(copyMessageButton))
 		}
 		if m.settings.ImagePreviews && !msg.Redacted && msg.Kind == "m.image" {
 			lines, tile := m.timelinePreview(msg, width)
@@ -185,10 +195,21 @@ func continuesMessageGroup(msg, adjacent store.Message, day string) bool {
 		day == time.UnixMilli(adjacent.TS).Format("Monday, 2 January 2006")
 }
 
+const (
+	messagePreviewRows = 8
+	copyMessageButton  = "[Copy to clipboard]"
+	copyMessageColumn  = 6
+	timelineTop        = 3
+)
+
 func renderMessageBody(text string, width int) []string {
 	var rows []string
 	inCode := false
-	for _, raw := range strings.Split(clean(text), "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
+		if len(rows) > messagePreviewRows {
+			break
+		}
+		raw := clean(line)
 		trimmed := strings.TrimSpace(raw)
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
 			inCode = !inCode
@@ -325,7 +346,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 		bottom := min(end, positioned.row+positioned.tile.rows())
 		if bottom > top {
 			images = append(images, sixelPlacement{
-				tile: positioned.tile, x: m.sidebarWidth() + 4, y: len(rows) + top - start,
+				tile: positioned.tile, x: m.sidebarWidth() + 4, y: timelineTop + top - start,
 				firstRow: top - positioned.row, rows: bottom - top,
 			})
 		}
@@ -344,7 +365,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	for _, l := range timeline {
 		rows = append(rows, fit(l, w))
 	}
-	for len(rows) < height+3 {
+	for len(rows) < height+timelineTop {
 		rows = append(rows, strings.Repeat(" ", w))
 	}
 	rows = append(rows, m.completionRows()...)

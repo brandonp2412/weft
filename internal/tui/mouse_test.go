@@ -1,9 +1,13 @@
 package tui
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"weft/internal/store"
 )
 
 func TestSidebarClickSwitchesRoomAndPreservesDraft(t *testing.T) {
@@ -63,6 +67,39 @@ func TestSidebarClickIgnoresOtherAreas(t *testing.T) {
 			updated, _ := m.Update(tea.MouseClickMsg{X: tc.x, Y: tc.y, Button: tc.button})
 			if updated.(Model).current != m.current {
 				t.Fatal("click unexpectedly switched rooms")
+			}
+		})
+	}
+}
+
+func TestClippedMessageCopyButton(t *testing.T) {
+	for _, sidebar := range []bool{false, true} {
+		t.Run(fmt.Sprintf("sidebar=%t", sidebar), func(t *testing.T) {
+			m := demoModel(t)
+			m.settings.ShowSidebar = sidebar
+			body := "{\n" + strings.Repeat("\t\"key\": \"value\",\n", 30) + "\t\"end\": true\n}"
+			m.messages = []store.Message{
+				{ID: "large", Body: body, Sender: "@someone:weft.local"},
+				{ID: "short", Body: "A short message", Sender: "@someone:weft.local"},
+			}
+			m.renderTimeline()
+			m.scroll = 1
+			if len(m.timelineCopy) != 1 || strings.Contains(m.View().Content, `"end": true`) {
+				t.Fatal("expected one copy button and a clipped body")
+			}
+			start, end := m.visibleTimeline()
+			for row, original := range m.timelineCopy {
+				if original != body || row < start || row >= end {
+					t.Fatal("copy button does not point to the visible original message")
+				}
+				click := tea.MouseClickMsg{X: m.sidebarWidth() + copyMessageColumn, Y: timelineTop + row - start, Button: tea.MouseLeft}
+				if _, cmd := m.Update(click); cmd == nil {
+					t.Fatal("copy button did not start a clipboard write")
+				}
+				click.X += len(copyMessageButton)
+				if _, cmd := m.Update(click); cmd != nil {
+					t.Fatal("click outside the button started a command")
+				}
 			}
 		})
 	}
