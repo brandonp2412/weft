@@ -447,6 +447,23 @@ func TestTabNextUnreadRoom(t *testing.T) {
 					t.Fatalf("Tab with all rooms read opened %q, want %q", m.current, room.ID)
 				}
 			}
+			previous := tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+			for i := len(rooms) - 1; i >= 0; i-- {
+				updated, _ := m.Update(previous)
+				m = updated.(Model)
+				if m.current != rooms[i].ID {
+					t.Fatalf("Shift+Tab with all rooms read opened %q, want %q", m.current, rooms[i].ID)
+				}
+			}
+			unread := rooms[len(rooms)-2].ID
+			if err := m.db.RoomField(unread, "unread", 1); err != nil {
+				t.Fatal(err)
+			}
+			m.reload()
+			updated, _ := m.Update(previous)
+			if got := updated.(Model).current; got != unread {
+				t.Fatalf("Shift+Tab opened %q, want unread room %q", got, unread)
+			}
 		})
 	}
 }

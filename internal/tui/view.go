@@ -568,7 +568,7 @@ func (m Model) modalView() string {
 
 const helpText = `Enter send · Alt+Enter newline · Ctrl+K room picker
 / command suggestions · ↑/↓ choose · Tab/Enter complete · Esc dismiss
-Tab next unread room or next room when all are read
+Tab/Shift+Tab next/previous unread room or next/previous room when all are read
 Alt+↑/↓ or Ctrl+P/N switch rooms
 Ctrl+↑/↓ select message
 PgUp/PgDown scroll · Ctrl+End latest · Ctrl+C quit

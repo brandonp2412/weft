@@ -350,8 +350,8 @@ func (m *Model) nextRoom(delta int) {
 	m.switchRoom(m.rooms[index].ID)
 }
 
-// tabRoom follows sidebar order, preferring unread rooms and wrapping at the bottom.
-func (m *Model) tabRoom() bool {
+// tabRoom follows sidebar order in either direction, preferring unread rooms.
+func (m *Model) tabRoom(delta int) bool {
 	index := -1
 	for i, r := range m.rooms {
 		if r.ID == m.current {
@@ -359,8 +359,12 @@ func (m *Model) tabRoom() bool {
 			break
 		}
 	}
+	start := index
+	if start < 0 && delta < 0 {
+		start = 0
+	}
 	for offset := 1; offset <= len(m.rooms); offset++ {
-		r := m.rooms[(index+offset)%len(m.rooms)]
+		r := m.rooms[(start+offset*delta+len(m.rooms))%len(m.rooms)]
 		if r.ID != m.current && r.Unread > 0 {
 			m.switchRoom(r.ID)
 			return true
@@ -369,7 +373,7 @@ func (m *Model) tabRoom() bool {
 	if len(m.rooms) < 2 || (index >= 0 && m.rooms[index].Unread > 0) {
 		return false
 	}
-	m.switchRoom(m.rooms[(index+1)%len(m.rooms)].ID)
+	m.switchRoom(m.rooms[(start+delta+len(m.rooms))%len(m.rooms)].ID)
 	return true
 }
 func (m *Model) selectMessage(delta int) {
@@ -717,8 +721,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Command completion takes precedence over room navigation.
 		matches := m.completions()
-		if key == "tab" && (len(matches) == 0 || (m.settings.KeyboardMode == "vi" && !m.viInsert)) {
-			if m.tabRoom() {
+		if key == "shift+tab" || (key == "tab" && (len(matches) == 0 || (m.settings.KeyboardMode == "vi" && !m.viInsert))) {
+			delta := 1
+			if key == "shift+tab" {
+				delta = -1
+			}
+			if m.tabRoom(delta) {
 				return m, m.autoRead()
 			}
 			return m, nil
