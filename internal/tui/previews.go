@@ -20,6 +20,7 @@ import (
 )
 
 const (
+	imageIndent       = 4
 	previewBytes      = 8 << 20
 	previewPixels     = 16 << 20
 	previewWidth      = 48
@@ -123,7 +124,7 @@ func previewLinesSized(thumb *image.NRGBA, width, height int) []string {
 	rows := make([]string, 0, (height+1)/2)
 	for y := 0; y < height; y += 2 {
 		var row strings.Builder
-		row.WriteString("    ")
+		row.WriteString(strings.Repeat(" ", imageIndent))
 		for x := range width {
 			top := at(x, y)
 			bottom := previewBackground
@@ -190,7 +191,7 @@ func (m Model) timelinePreview(msg store.Message, columns int) ([]string, sixelT
 				label = clip(label, cols)
 				text = strings.Repeat(" ", (cols-lipgloss.Width(label))/2) + label
 			}
-			lines = append(lines, "    "+style.Render(fit(text, cols)))
+			lines = append(lines, strings.Repeat(" ", imageIndent)+style.Render(fit(text, cols)))
 		}
 	}
 	for len(lines) < rows {
@@ -290,4 +291,69 @@ func (m Model) composerPreviewHeight() int {
 
 func (m Model) composerPreview() []string {
 	return previewLines(m.attachmentPreview, m.mainWidth()-6, m.composerPreviewRows())
+}
+
+type timelineImage struct {
+	row, rows, columns int
+	image              *image.NRGBA
+}
+
+func (m Model) previewAt(column, y, start, end int) *image.NRGBA {
+	column -= imageIndent
+	if column < 0 {
+		return nil
+	}
+	row := start + y - timelineTop
+	if row >= start && row < end {
+		for _, preview := range m.timelineImages {
+			if row >= preview.row && row < preview.row+preview.rows && column < preview.columns {
+				return preview.image
+			}
+		}
+	}
+	if m.attachmentPreview == nil {
+		return nil
+	}
+	top := timelineTop + m.timelineHeight() + len(m.completionRows()) + 2 + lipgloss.Height(m.input.View())
+	if offset := y - top; offset >= 0 && offset < m.composerPreviewHeight() {
+		if tile := m.composerTile(); tile.image != nil {
+			if column < tile.columns() {
+				return tile.image
+			}
+		} else if column < lipgloss.Width(m.composerPreview()[offset])-imageIndent {
+			return m.attachmentPreview
+		}
+	}
+	return nil
+}
+
+func (m Model) fullscreenImageView() (string, []sixelPlacement) {
+	thumb := m.fullscreenImage
+	bounds := thumb.Bounds()
+	rows := m.height - 1
+	var lines []string
+	var placements []sixelPlacement
+	if m.sixelSupported && m.cellWidth > 0 && m.cellHeight > 0 {
+		width, height := previewSize(bounds.Dx(), bounds.Dy(), m.width*m.cellWidth, rows*m.cellHeight)
+		tile := sixelTile{thumb, width, height, m.cellWidth, m.cellHeight}
+		placements = []sixelPlacement{{
+			tile: tile, x: (m.width - tile.columns()) / 2, y: (rows - tile.rows()) / 2, rows: tile.rows(),
+		}}
+	} else {
+		width, height := previewSize(bounds.Dx(), bounds.Dy(), m.width, 2*rows)
+		lines = previewLinesSized(thumb, width, height)
+	}
+	style := lipgloss.NewStyle().Width(m.width).Background(bg)
+	content := make([]string, m.height)
+	top := (rows - len(lines)) / 2
+	for y := range rows {
+		line := ""
+		if y >= top && y < top+len(lines) {
+			pixels := lines[y-top][imageIndent:]
+			line = strings.Repeat(" ", (m.width-lipgloss.Width(pixels))/2) + pixels
+		}
+		content[y] = style.Render(line)
+	}
+	content[rows] = style.Align(lipgloss.Center).Render(clip("Esc or click to close", m.width))
+	return strings.Join(content, "\n"), placements
 }

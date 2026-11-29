@@ -65,6 +65,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 	m.nextQueuedAt = time.Time{}
 	m.rendered = nil
 	m.timelineTiles = nil
+	m.timelineImages = nil
 	m.timelineCopy = nil
 	m.spans = map[string][2]int{}
 	width := max(10, m.mainWidth()-6)
@@ -176,6 +177,17 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			}
 			if tile.image != nil {
 				m.timelineTiles = append(m.timelineTiles, timelineTile{len(m.rendered), tile})
+			}
+			if thumb := m.previews[msg.ID]; thumb != nil {
+				rows := len(lines)
+				for rows > 0 && lines[rows-1] == "" {
+					rows--
+				}
+				if rows > 0 {
+					m.timelineImages = append(m.timelineImages, timelineImage{
+						row: len(m.rendered), rows: rows, columns: ansi.StringWidth(lines[0]) - imageIndent, image: thumb,
+					})
+				}
 			}
 			m.rendered = append(m.rendered, lines...)
 		}
@@ -345,7 +357,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 		bottom := min(end, positioned.row+positioned.tile.rows())
 		if bottom > top {
 			images = append(images, sixelPlacement{
-				tile: positioned.tile, x: m.sidebarWidth() + 4, y: timelineTop + top - start,
+				tile: positioned.tile, x: m.sidebarWidth() + imageIndent, y: timelineTop + top - start,
 				firstRow: top - positioned.row, rows: bottom - top,
 			})
 		}
@@ -389,7 +401,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	rows = append(rows, dimStyle.Render(fit("  "+clip(contextLine, w-4), w)), dimStyle.Render(strings.Repeat("─", w)))
 	rows = append(rows, strings.Split(m.input.View(), "\n")...)
 	if tile := m.composerTile(); tile.image != nil {
-		images = append(images, sixelPlacement{tile: tile, x: m.sidebarWidth() + 4, y: len(rows), rows: tile.rows()})
+		images = append(images, sixelPlacement{tile: tile, x: m.sidebarWidth() + imageIndent, y: len(rows), rows: tile.rows()})
 		rows = append(rows, tile.blankLines()...)
 	} else {
 		for _, row := range m.composerPreview() {
@@ -431,7 +443,9 @@ func (m Model) mainView() (string, []sixelPlacement) {
 func (m Model) View() tea.View {
 	var content string
 	var images []sixelPlacement
-	if m.width < 36 || m.height < 14 {
+	if m.fullscreenImage != nil && m.width > 0 && m.height > 1 {
+		content, images = m.fullscreenImageView()
+	} else if m.width < 36 || m.height < 14 {
 		content = "weft\nResize the terminal to at least 36 × 14.\nCtrl+C exits."
 	} else if m.mode != "" {
 		content = m.modalView()

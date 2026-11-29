@@ -70,6 +70,7 @@ type Model struct {
 	clipboardRequest      uint64
 	attachment            *stagedAttachment
 	attachmentPreview     *image.NRGBA
+	fullscreenImage       *image.NRGBA
 	previewing            string
 	previews              map[string]*image.NRGBA
 	previewOrder          []string
@@ -77,6 +78,7 @@ type Model struct {
 	sixelSupported        bool
 	cellWidth, cellHeight int
 	timelineTiles         []timelineTile
+	timelineImages        []timelineImage
 	timelineCopy          map[int]string
 	historyBusy           bool
 	limit                 int
@@ -679,6 +681,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "ctrl+c" {
 			return m, tea.Quit
 		}
+		if m.fullscreenImage != nil {
+			if key == "esc" {
+				m.fullscreenImage = nil
+			}
+			return m, nil
+		}
 		if key == "ctrl+v" {
 			switch m.mode {
 			case "", "rooms", "search", "recover", "recover-passphrase", "setup-keys":
@@ -877,12 +885,22 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}()
 		}
 	case tea.MouseClickMsg:
+		if m.fullscreenImage != nil {
+			if v.Button == tea.MouseLeft {
+				m.fullscreenImage = nil
+			}
+			return m, nil
+		}
 		if v.Button != tea.MouseLeft || m.mode != "" || m.width < 36 || m.height < 14 {
 			return m, nil
 		}
 		start, end := m.visibleTimeline()
 		row := start + v.Y - timelineTop
 		column := v.X - m.sidebarWidth()
+		if image := m.previewAt(column, v.Y, start, end); image != nil {
+			m.fullscreenImage = image
+			return m, nil
+		}
 		if row >= start && row < end && column >= copyMessageColumn && column < copyMessageColumn+len(copyMessageButton) {
 			if body, ok := m.timelineCopy[row]; ok {
 				return m, copyMessage(m.ctx, body)
@@ -899,6 +917,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.MouseWheelMsg:
+		if m.fullscreenImage != nil {
+			return m, nil
+		}
 		switch v.String() {
 		case "wheelup":
 			m.scroll += m.settings.MouseScrollLines

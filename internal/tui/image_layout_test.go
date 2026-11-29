@@ -1,12 +1,13 @@
 package tui
 
 import (
-	"github.com/charmbracelet/x/ansi"
 	"image"
 	"reflect"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"maunium.net/go/mautrix/event"
 	"weft/internal/store"
 )
@@ -90,6 +91,39 @@ func TestImagePlaceholderCentered(t *testing.T) {
 				}
 			} else if strings.TrimSpace(plain) != "" {
 				t.Fatalf("unexpected label on row %d", i)
+			}
+		}
+	}
+}
+
+func TestClickImageFullscreen(t *testing.T) {
+	for _, sixel := range []bool{false, true} {
+		m := demoModel(t)
+		m.settings.ImagePreviews = true
+		m.width, m.height = 120, 40
+		m.sixelSupported, m.cellWidth, m.cellHeight = sixel, 8, 16
+		m.messages = []store.Message{{ID: "$image", Body: "image", Kind: "m.image"}}
+		thumb := image.NewNRGBA(image.Rect(0, 0, 320, 50))
+		m.previews["$image"] = thumb
+		m.renderTimeline()
+
+		start, _ := m.visibleTimeline()
+		click := tea.MouseClickMsg{
+			X: m.sidebarWidth() + imageIndent, Y: timelineTop + m.timelineImages[0].row - start, Button: tea.MouseLeft,
+		}
+		updated, _ := m.Update(click)
+		viewer := updated.(Model)
+		if viewer.fullscreenImage != thumb {
+			t.Fatalf("sixel=%v: image click did not open the viewer", sixel)
+		}
+		content, placements := viewer.fullscreenImageView()
+		if (len(placements) == 1) != sixel || strings.Count(content, "\n") != m.height-1 {
+			t.Fatalf("sixel=%v: unexpected fullscreen layout", sixel)
+		}
+		for _, closeEvent := range []tea.Msg{click, tea.KeyPressMsg{Code: tea.KeyEscape}} {
+			updated, _ = viewer.Update(closeEvent)
+			if updated.(Model).fullscreenImage != nil {
+				t.Fatalf("sixel=%v: %T did not close the viewer", sixel, closeEvent)
 			}
 		}
 	}
