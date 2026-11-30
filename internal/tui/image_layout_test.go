@@ -163,3 +163,42 @@ func TestImageTimelineHidesFilenamesButKeepsCaptions(t *testing.T) {
 		})
 	}
 }
+
+func TestImageTimelineHasNoBlankRowAbovePreview(t *testing.T) {
+	for _, sixel := range []bool{false, true} {
+		for _, grouped := range []bool{false, true} {
+			for _, caption := range []string{"", "Caption"} {
+				m := demoModel(t)
+				m.settings.ImagePreviews = true
+				m.width, m.height = 120, 40
+				m.sixelSupported, m.cellWidth, m.cellHeight = sixel, 8, 16
+				sender := "@sam:weft.local"
+				if grouped {
+					m.messages = []store.Message{{ID: "$before", Sender: sender, Body: "Previous text"}}
+				} else {
+					m.messages = nil
+				}
+				msg := store.Message{ID: "$image", Sender: sender, Kind: "m.image", Body: "photo.jpg", FileName: "photo.jpg"}
+				if caption != "" {
+					msg.Body = caption
+				}
+				m.messages = append(m.messages, msg)
+				m.previews["$image"] = image.NewNRGBA(image.Rect(0, 0, 120, 60))
+				for _, selected := range []string{"", "$image"} {
+					m.selected = selected
+					m.renderTimeline()
+					row := m.timelineImages[0].row
+					if row == 0 || strings.TrimSpace(ansi.Strip(m.rendered[row-1])) == "" {
+						t.Fatalf("unexpected gap: sixel=%v grouped=%v caption=%q selected=%q", sixel, grouped, caption, selected)
+					}
+					if grouped && caption == "" && row != m.spans["$image"][0] {
+						t.Fatal("grouped image reserved an extra text row")
+					}
+					if grouped && caption == "" && selected != "" && !strings.HasPrefix(ansi.Strip(m.rendered[row]), "▎ ") {
+						t.Fatal("missing selection marker")
+					}
+				}
+			}
+		}
+	}
+}

@@ -149,7 +149,10 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		}
 		clipped := len(body) > messagePreviewRows
 		m.rendered = append(m.rendered, body[:min(len(body), messagePreviewRows)]...)
-		if grouped {
+		// An image-only grouped message needs no empty text row. Its
+		// first preview row can carry the selection marker in the margin.
+		imageOnly := grouped && showImage && start == len(m.rendered) && badge == ""
+		if grouped && !imageOnly {
 			if start == len(m.rendered) {
 				m.rendered = append(m.rendered, "  ")
 			}
@@ -179,8 +182,8 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		}
 		if showImage {
 			lines, tile := m.timelinePreview(msg, width)
-			if last := len(m.rendered) - 1; last >= start && strings.TrimSpace(ansi.Strip(m.rendered[last])) != "" {
-				m.rendered = append(m.rendered, "")
+			if imageOnly && selected && len(lines) > 0 {
+				lines[0] = strings.Replace(lines[0], "  ", style.Render("▎ "), 1)
 			}
 			if tile.image != nil {
 				m.timelineTiles = append(m.timelineTiles, timelineTile{len(m.rendered), tile})
