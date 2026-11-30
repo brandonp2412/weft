@@ -171,3 +171,24 @@ func TestSixelOutputClearsBeforeScrollingUnchangedImages(t *testing.T) {
 		}
 	}
 }
+
+func TestSixelRasterTopPaddingAndScrollCrop(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 24))
+	for y := range 24 {
+		for x := range 8 {
+			img.SetNRGBA(x, y, color.NRGBA{R: uint8(y + 1), A: 255})
+		}
+	}
+	tile := sixelTile{image: img, width: 8, height: 24, cellWidth: 8, cellHeight: 16, topPadding: 3}
+	if tile.rows() != 2 {
+		t.Fatal("incorrect padded row count")
+	}
+	first := sixelRaster(sixelPlacement{tile: tile, rows: 1})
+	if first.NRGBAAt(0, 2) != previewBackground || first.NRGBAAt(0, 3).R != 1 || first.NRGBAAt(0, 15).R != 13 {
+		t.Fatal("top padding or first crop is incorrect")
+	}
+	second := sixelRaster(sixelPlacement{tile: tile, firstRow: 1, rows: 1})
+	if second.Bounds().Dy() != 11 || second.NRGBAAt(0, 0).R != 14 || second.NRGBAAt(0, 10).R != 24 {
+		t.Fatal("scroll crop repeated padding or lost image pixels")
+	}
+}

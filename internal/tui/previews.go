@@ -143,12 +143,17 @@ func previewLinesSized(thumb *image.NRGBA, width, height int) []string {
 // Missing dimensions use a bounded box; mismatched thumbnails fit inside it.
 func (m Model) timelinePreview(msg store.Message, columns int) ([]string, sixelTile) {
 	cellWidth, cellHeight := 1, 2
+	topPadding := 0
 	maxWidth, maxHeight := min(columns, previewWidth), 2*previewRows
 	sixel := m.sixelSupported && m.cellWidth > 0 && m.cellHeight > 0
 	if sixel {
 		cellWidth, cellHeight = m.cellWidth, m.cellHeight
 		maxWidth = min(maxPreviewWidth, columns*cellWidth)
-		maxHeight = min(maxPreviewHeight, min(17, max(1, m.height-13))*cellHeight)
+		// Sixels start at the cell edge, while text glyphs are inset.
+		// Terminals report cell height, not font ascent; one fifth of
+		// the cell approximates that inset without adding a blank row.
+		topPadding = (cellHeight + 2) / 5
+		maxHeight = min(maxPreviewHeight, min(17, max(1, m.height-13))*cellHeight-topPadding)
 	}
 	width, height := maxWidth, maxHeight
 	info := msg.ImageInfo
@@ -162,7 +167,7 @@ func (m Model) timelinePreview(msg store.Message, columns int) ([]string, sixelT
 		}
 		width, height = previewSize(info.Width, info.Height, maxWidth, maxHeight)
 	}
-	rows := (height + cellHeight - 1) / cellHeight
+	rows := (topPadding + height + cellHeight - 1) / cellHeight
 	cols := (width + cellWidth - 1) / cellWidth
 	thumb, loaded := m.previews[msg.ID]
 	lines := make([]string, 0, rows)
@@ -171,7 +176,7 @@ func (m Model) timelinePreview(msg store.Message, columns int) ([]string, sixelT
 		bounds := thumb.Bounds()
 		w, h := previewSize(bounds.Dx(), bounds.Dy(), width, height)
 		if sixel {
-			tile = sixelTile{thumb, w, h, cellWidth, cellHeight}
+			tile = sixelTile{image: thumb, width: w, height: h, cellWidth: cellWidth, cellHeight: cellHeight, topPadding: topPadding}
 			lines = append(lines, tile.blankLines()...)
 		} else {
 			lines = append(lines, previewLinesSized(thumb, w, h)...)
@@ -335,7 +340,7 @@ func (m Model) fullscreenImageView() (string, []sixelPlacement) {
 	var placements []sixelPlacement
 	if m.sixelSupported && m.cellWidth > 0 && m.cellHeight > 0 {
 		width, height := previewSize(bounds.Dx(), bounds.Dy(), m.width*m.cellWidth, rows*m.cellHeight)
-		tile := sixelTile{thumb, width, height, m.cellWidth, m.cellHeight}
+		tile := sixelTile{image: thumb, width: width, height: height, cellWidth: m.cellWidth, cellHeight: m.cellHeight}
 		placements = []sixelPlacement{{
 			tile: tile, x: (m.width - tile.columns()) / 2, y: (rows - tile.rows()) / 2, rows: tile.rows(),
 		}}

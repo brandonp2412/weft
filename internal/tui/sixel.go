@@ -31,10 +31,11 @@ type sixelTile struct {
 	image                 *image.NRGBA
 	width, height         int
 	cellWidth, cellHeight int
+	topPadding            int
 }
 
 func (tile sixelTile) rows() int {
-	return (tile.height + tile.cellHeight - 1) / tile.cellHeight
+	return (tile.topPadding + tile.height + tile.cellHeight - 1) / tile.cellHeight
 }
 
 func (tile sixelTile) columns() int {
@@ -175,18 +176,7 @@ func (o *sixelOutput) sixel(p sixelPlacement) string {
 	if encoded, ok := o.encoded[key]; ok {
 		return encoded
 	}
-	tile := p.tile
-	start := p.firstRow * tile.cellHeight
-	height := min(tile.height-start, p.rows*tile.cellHeight)
-	scaled := tile.image
-	if tile.width != scaled.Bounds().Dx() || tile.height != scaled.Bounds().Dy() {
-		scaled = image.NewNRGBA(image.Rect(0, 0, tile.width, tile.height))
-		draw.CatmullRom.Scale(scaled, scaled.Bounds(), tile.image, tile.image.Bounds(), draw.Src, nil)
-	}
-	src := scaled.SubImage(image.Rect(0, start, tile.width, start+height))
-	img := image.NewNRGBA(image.Rect(0, 0, tile.width, height))
-	draw.Draw(img, img.Bounds(), image.NewUniform(previewBackground), image.Point{}, draw.Src)
-	draw.Draw(img, img.Bounds(), src, src.Bounds().Min, draw.Over)
+	img := sixelRaster(p)
 	var payload bytes.Buffer
 	if err := (&sixel.Encoder{}).Encode(&payload, img); err != nil {
 		return ""
@@ -199,13 +189,34 @@ func (o *sixelOutput) sixel(p sixelPlacement) string {
 	return encoded
 }
 
+// sixelRaster crops the padded image in terminal-cell coordinates. Only
+// the first visible portion of the image includes its original top padding.
+func sixelRaster(p sixelPlacement) *image.NRGBA {
+	tile := p.tile
+	start := p.firstRow * tile.cellHeight
+	height := min(tile.topPadding+tile.height-start, p.rows*tile.cellHeight)
+	scaled := tile.image
+	if tile.width != scaled.Bounds().Dx() || tile.height != scaled.Bounds().Dy() {
+		scaled = image.NewNRGBA(image.Rect(0, 0, tile.width, tile.height))
+		draw.CatmullRom.Scale(scaled, scaled.Bounds(), tile.image, tile.image.Bounds(), draw.Src, nil)
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, tile.width, height))
+	draw.Draw(img, img.Bounds(), image.NewUniform(previewBackground), image.Point{}, draw.Src)
+	offset := tile.topPadding - start
+	dst := img.Bounds().Intersect(image.Rect(0, offset, tile.width, offset+tile.height))
+	if !dst.Empty() {
+		draw.Draw(img, dst, scaled, scaled.Bounds().Min.Add(image.Pt(0, dst.Min.Y-offset)), draw.Over)
+	}
+	return img
+}
+
 func (m Model) imageTile(thumb *image.NRGBA, maxColumns, maxRows int) sixelTile {
 	if thumb == nil || !m.sixelSupported || m.cellWidth <= 0 || m.cellHeight <= 0 || maxRows <= 0 || maxColumns <= 0 {
 		return sixelTile{}
 	}
 	bounds := thumb.Bounds()
 	width, height := previewSize(bounds.Dx(), bounds.Dy(), min(bounds.Dx(), maxColumns*m.cellWidth), min(bounds.Dy(), maxRows*m.cellHeight))
-	return sixelTile{thumb, width, height, m.cellWidth, m.cellHeight}
+	return sixelTile{image: thumb, width: width, height: height, cellWidth: m.cellWidth, cellHeight: m.cellHeight}
 }
 
 func (tile sixelTile) blankLines() []string {
