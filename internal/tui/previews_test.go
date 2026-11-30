@@ -131,3 +131,43 @@ func TestSixelOutputDrawsAfterTextAndClearsRemovedImage(t *testing.T) {
 		t.Fatalf("unexpected terminal output: %q", output)
 	}
 }
+
+func TestSixelOutputClearsBeforeScrollingUnchangedImages(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "terminal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	out := &sixelOutput{File: file}
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 16))
+	tile := sixelTile{image: img, width: 8, height: 16, cellWidth: 8, cellHeight: 16}
+	placements := []sixelPlacement{{tile: tile, x: 4, y: 2, rows: 1}}
+	marker := "\x1b]2;" + out.frameTitle(placements) + "\x07"
+	if _, err := out.Write([]byte(marker)); err != nil {
+		t.Fatal(err)
+	}
+	for _, diff := range []string{"\x1b[T", "\x1b[S", "\x1b[3;1H\x1b[L", "\x1b[3;1H\x1b[M"} {
+		if err := file.Truncate(0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		frame := "\x1b[?2026h" + diff + "\x1b[?2026l"
+		if _, err := out.Write([]byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		output := string(data)
+		clear := strings.Index(output, "\x1b[3;5H\x1b[1X")
+		scroll := strings.Index(output, diff)
+		draw := strings.Index(output, "\x1bP0;1q")
+		end := strings.Index(output, "\x1b[?2026l")
+		if !strings.HasPrefix(output, "\x1b[?2026h") || clear < len("\x1b[?2026h") || scroll <= clear || draw <= scroll || end <= draw {
+			t.Fatalf("incorrect erase/scroll/draw order: %q", output)
+		}
+	}
+}

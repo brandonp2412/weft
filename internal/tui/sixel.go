@@ -100,15 +100,27 @@ func (o *sixelOutput) Write(p []byte) (int, error) {
 	if marker < 0 && len(o.active) == 0 {
 		return o.File.Write(p)
 	}
+	// The text renderer can scroll or insert/delete rows even when the
+	// logical image placements are unchanged. Terminals move existing
+	// sixels with those rows, so erase the old pixels before the text
+	// diff and repaint afterward. Keep the erase inside synchronized
+	// output when the renderer uses it.
+	if len(o.active) != 0 {
+		syncStart := []byte(ansi.SetModeSynchronizedOutput)
+		if i := bytes.Index(p, syncStart); i >= 0 {
+			end := i + len(syncStart)
+			frame.Write(p[:end])
+			p = p[end:]
+		}
+		clearSixels(&frame, o.active)
+		marker = bytes.Index(p, []byte(graphicsTitleSequence))
+	}
 	if i := marker; i >= 0 {
 		if end := bytes.IndexByte(p[i:], '\a'); end >= 0 {
 			id, _ := strconv.ParseUint(string(p[i+len(graphicsTitleSequence):i+end]), 10, 64)
 			for _, next := range o.pending {
 				if !leaving && next.id == id {
-					if !slices.Equal(o.active, next.images) {
-						clearSixels(&frame, o.active)
-						o.active = next.images
-					}
+					o.active = next.images
 					break
 				}
 			}
