@@ -65,12 +65,12 @@ func TestTimelinePreviewKeepsMessagePositions(t *testing.T) {
 
 func TestTimelinePreviewReadsStoredMetadata(t *testing.T) {
 	m := demoModel(t)
-	raw := []byte(`{"type":"m.room.message","content":{"msgtype":"m.image","info":{"w":1920,"h":1080}}}`)
+	raw := []byte(`{"type":"m.room.message","content":{"msgtype":"m.image","filename":"image.jpg","info":{"w":1920,"h":1080}}}`)
 	if err := m.db.SaveMessage(store.Message{ID: "$dimensions", RoomID: m.current, Kind: "m.image", Raw: raw}, false); err != nil {
 		t.Fatal(err)
 	}
 	msg, err := m.db.Message("$dimensions")
-	if err != nil || msg.ImageInfo == nil || msg.ImageInfo.Width != 1920 || msg.ImageInfo.Height != 1080 {
+	if err != nil || msg.ImageInfo == nil || msg.ImageInfo.Width != 1920 || msg.ImageInfo.Height != 1080 || msg.FileName != "image.jpg" {
 		t.Fatalf("metadata missing: %v, %v", msg.ImageInfo, err)
 	}
 }
@@ -126,5 +126,40 @@ func TestClickImageFullscreen(t *testing.T) {
 				t.Fatalf("sixel=%v: %T did not close the viewer", sixel, closeEvent)
 			}
 		}
+	}
+}
+
+func TestImageTimelineHidesFilenamesButKeepsCaptions(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, filename, kind   string
+		previews, redacted, wantBody bool
+	}{
+		{"legacy image", "image.jpg", "", "m.image", true, false, false},
+		{"explicit filename", "image.jpg", "image.jpg", "m.image", true, false, false},
+		{"caption", "Look at the kitten", "image.jpg", "m.image", true, false, true},
+		{"file", "image.jpg", "image.jpg", "m.file", true, false, true},
+		{"previews disabled", "image.jpg", "", "m.image", false, false, true},
+		{"redacted", "image.jpg", "", "m.image", true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := demoModel(t)
+			m.settings.ImagePreviews = tc.previews
+			m.width, m.height = 120, 40
+			m.messages = []store.Message{{ID: "$image", Kind: tc.kind, Body: tc.body, FileName: tc.filename, Redacted: tc.redacted}}
+			for _, thumb := range []*image.NRGBA{nil, image.NewNRGBA(image.Rect(0, 0, 120, 60))} {
+				m.previews["$image"] = thumb
+				m.renderTimeline()
+				text := ansi.Strip(strings.Join(m.rendered, "\n"))
+				if strings.Contains(text, tc.body) != tc.wantBody {
+					t.Fatalf("unexpected filename/caption visibility: %q", text)
+				}
+				if tc.redacted && !strings.Contains(text, "[message deleted]") {
+					t.Fatal("missing redaction label")
+				}
+				if tc.previews && !tc.redacted && tc.kind == "m.image" && thumb != nil && len(m.timelineImages) != 1 {
+					t.Fatal("missing image preview")
+				}
+			}
+		})
 	}
 }

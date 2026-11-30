@@ -53,6 +53,7 @@ type Message struct {
 	Reactions  string
 	Raw        []byte
 	ImageInfo  *event.FileInfo
+	FileName   string
 }
 type Pending struct {
 	Txn, RoomID string
@@ -240,11 +241,13 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	if e == nil && m.Kind == "m.image" && !m.Redacted {
 		var metadata struct {
 			Content struct {
-				Info *event.FileInfo `json:"info"`
+				Info     *event.FileInfo `json:"info"`
+				FileName string          `json:"filename"`
 			} `json:"content"`
 		}
 		if json.Unmarshal(m.Raw, &metadata) == nil {
 			m.ImageInfo = metadata.Content.Info
+			m.FileName = metadata.Content.FileName
 		}
 	}
 	return m, e

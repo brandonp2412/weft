@@ -139,7 +139,14 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			// Reserve space for delivery labels so acknowledgements keep the same wrapping.
 			bodyWidth = max(10, width-len("  retrying  edited"))
 		}
-		body := renderMessageBody(text, bodyWidth)
+		var body []string
+		// For Matrix image events, body is the filename unless a separate
+		// filename is present and differs from body (the caption).
+		// Hide filenames even while the preview loads to keep layout stable.
+		showImage := m.settings.ImagePreviews && !msg.Redacted && msg.Kind == "m.image"
+		if !showImage || (msg.FileName != "" && msg.Body != msg.FileName) {
+			body = renderMessageBody(text, bodyWidth)
+		}
 		clipped := len(body) > messagePreviewRows
 		m.rendered = append(m.rendered, body[:min(len(body), messagePreviewRows)]...)
 		if grouped {
@@ -170,7 +177,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			m.timelineCopy[len(m.rendered)] = msg.Body
 			m.rendered = append(m.rendered, dimStyle.Render("    … ")+accentStyle.Bold(true).Render(copyMessageButton))
 		}
-		if m.settings.ImagePreviews && !msg.Redacted && msg.Kind == "m.image" {
+		if showImage {
 			lines, tile := m.timelinePreview(msg, width)
 			if last := len(m.rendered) - 1; last >= start && strings.TrimSpace(ansi.Strip(m.rendered[last])) != "" {
 				m.rendered = append(m.rendered, "")

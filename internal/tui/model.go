@@ -230,7 +230,7 @@ func (m *Model) reload() {
 	}
 	for _, p := range pending {
 		if p.RoomID == m.current && (m.thread == "" || p.Content.GetRelatesTo().GetThreadParent().String() == m.thread) {
-			messages = append(messages, store.Message{ID: p.Txn, RoomID: p.RoomID, Sender: m.userID(), Body: p.Content.Body, Kind: string(p.Content.MsgType), TS: p.TS, Pending: true, Error: p.Error, ImageInfo: p.Content.Info, ReplyTo: p.Content.GetRelatesTo().GetReplyTo().String(), ThreadRoot: p.Content.GetRelatesTo().GetThreadParent().String()})
+			messages = append(messages, store.Message{ID: p.Txn, RoomID: p.RoomID, Sender: m.userID(), Body: p.Content.Body, Kind: string(p.Content.MsgType), TS: p.TS, Pending: true, Error: p.Error, ImageInfo: p.Content.Info, FileName: p.Content.FileName, ReplyTo: p.Content.GetRelatesTo().GetReplyTo().String(), ThreadRoot: p.Content.GetRelatesTo().GetThreadParent().String()})
 		}
 	}
 	sort.SliceStable(messages, func(i, j int) bool {
