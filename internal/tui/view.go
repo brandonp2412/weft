@@ -134,19 +134,15 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		if msg.Redacted {
 			text = "[message deleted]"
 		}
-		bodyWidth := width
-		if grouped && (msg.Sender == m.userID() || badge != "") {
-			// Reserve space for delivery labels so acknowledgements keep the same wrapping.
-			bodyWidth = max(10, width-len("  retrying  edited"))
-		}
 		var body []string
 		// For Matrix image events, body is the filename unless a separate
 		// filename is present and differs from body (the caption).
 		// Hide filenames even while the preview loads to keep layout stable.
 		showImage := m.settings.ImagePreviews && !msg.Redacted && msg.Kind == "m.image"
 		if !showImage || (msg.FileName != "" && msg.Body != msg.FileName) {
-			body = renderMessageBody(text, bodyWidth)
+			body = renderMessageBody(text, m.mainWidth()-2)
 		}
+		bodyStart := len(m.rendered)
 		clipped := len(body) > messagePreviewRows
 		m.rendered = append(m.rendered, body[:min(len(body), messagePreviewRows)]...)
 		// An image-only grouped message needs no empty text row. Its
@@ -166,9 +162,23 @@ func (m *Model) renderTimelineAt(now time.Time) {
 				badgeStyle = lipgloss.NewStyle().Foreground(red)
 			}
 			last := len(m.rendered) - 1
-			remaining := m.mainWidth() - 2 - ansi.StringWidth(m.rendered[last])
+			remaining := m.mainWidth() - ansi.StringWidth(m.rendered[last])
 			if remaining >= ansi.StringWidth(badge) {
 				m.rendered[last] += badgeStyle.Render(badge)
+			} else if len(body) > 0 {
+				// A full line has no room for a label. Use its existing indent
+				// instead of reflowing the text or adding a delivery-only row.
+				marker := ""
+				if strings.Contains(badge, "retrying") {
+					marker = "!"
+				} else if strings.Contains(badge, "queued") {
+					marker = "…"
+				}
+				if msg.Edited {
+					marker += "*"
+				}
+				row := m.rendered[bodyStart]
+				m.rendered[bodyStart] = ansi.Cut(row, 0, 2) + badgeStyle.Render(fit(marker, 2)) + ansi.Cut(row, 4, ansi.StringWidth(row))
 			} else {
 				m.rendered = append(m.rendered, badgeStyle.Render(clip("  "+badge, m.mainWidth()-2)))
 			}
@@ -243,7 +253,7 @@ func renderMessageBody(text string, width int) []string {
 		quote := strings.HasPrefix(trimmed, ">")
 		if quote {
 			trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, ">"))
-			for _, row := range strings.Split(ansi.Wrap(formatInline(trimmed), max(1, width-2), "      "), "\n") {
+			for _, row := range strings.Split(ansi.Wrap(formatInline(trimmed), max(1, width-6), "      "), "\n") {
 				rows = append(rows, quoteStyle.Render("    │ "+row))
 			}
 			continue

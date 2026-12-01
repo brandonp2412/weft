@@ -45,6 +45,51 @@ func TestMessageContinuationIndent(t *testing.T) {
 	}
 }
 
+func TestGroupedMessageUsesFullWidth(t *testing.T) {
+	for _, width := range []int{36, 80, 120} {
+		m := demoModel(t)
+		m.width, m.height = width, 40
+		m.settings.QueuedIndicatorDelayMS = 0
+		m.settings.ShowSendingIndicators = true
+		now := time.Now().UnixMilli()
+		body := strings.Repeat("x", m.mainWidth()-6)
+		m.messages = []store.Message{
+			{ID: "first", Sender: m.userID(), Body: body, TS: now},
+			{ID: "second", Sender: m.userID(), Body: body, TS: now},
+		}
+		m.selected = "second"
+		m.renderTimeline()
+		span := m.spans["second"]
+		want := "▎   " + body
+		if got := ansi.Strip(m.rendered[span[0]]); got != want || span[1]-span[0] != 2 {
+			t.Fatalf("width %d: premature wrapping: %q, span %v", width, got, span)
+		}
+		for _, state := range []struct {
+			pending     bool
+			err, marker string
+		}{
+			{true, "", "…"}, {true, "offline", "!"}, {false, "", " "},
+		} {
+			m.messages[1].Pending, m.messages[1].Error = state.pending, state.err
+			m.renderTimeline()
+			if m.spans["second"] != span {
+				t.Fatal("delivery state moved message")
+			}
+			if got := ansi.Strip(m.rendered[span[0]]); got != "▎ "+state.marker+" "+body {
+				t.Fatalf("width %d: body or marker changed: %q", width, got)
+			}
+		}
+	}
+}
+
+func TestQuoteRespectsMessageWidth(t *testing.T) {
+	for _, row := range renderMessageBody("> "+strings.Repeat("漢", 30), 20) {
+		if ansi.StringWidth(row) > 20 {
+			t.Fatalf("quote overflow: %q", ansi.Strip(row))
+		}
+	}
+}
+
 func TestLayoutFitsTerminal(t *testing.T) {
 	for _, size := range [][2]int{{36, 14}, {60, 20}, {80, 24}, {120, 40}, {180, 50}} {
 		for _, mode := range []string{"", "help", "rooms", "details", "recover", "search-results"} {

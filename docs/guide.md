@@ -83,7 +83,7 @@ Weft encrypts messages and uploaded files in encrypted rooms. Reactions and room
 
 ## Configuration
 
-The queued indicator appears only after `queued_indicator_delay_ms` (default 1000 ms; 0 shows it immediately). Set `show_sending_indicators = false` to hide normal sending indicators entirely. Failed sends still show a red retrying label and an error in the status bar; they remain in the outbox and are retried automatically. Use `/retry` to retry immediately or `/discard #number` to discard an unsent message.
+The queued indicator appears only after `queued_indicator_delay_ms` (default 1000 ms; 0 shows it immediately). Set `show_sending_indicators = false` to hide normal sending indicators entirely. When a grouped message has no room for a text label, the margin shows … for queued, ! for retrying, or * for edited without changing the message layout. Failed sends still show a red retrying indicator and an error in the status bar; they remain in the outbox and are retried automatically. Use `/retry` to retry immediately or `/discard #number` to discard an unsent message.
 
 Weft reads preferences from `$XDG_CONFIG_HOME/weft/config.toml`, or
 `~/.config/weft/config.toml` when `XDG_CONFIG_HOME` is unset. Use
