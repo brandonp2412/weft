@@ -32,18 +32,60 @@ TZ=UTC LC_ALL=C.UTF-8 xvfb-run -a -s '-screen 0 1600x1000x24' bash -euo pipefail
         ffmpeg -nostdin -loglevel error -y -i "$work/window.xwd" -frames:v 1 -pix_fmt rgb24 -threads 1 -update 1 "$work/$1.png"
     }
 
-    # Show a focused composer using the same palette entry as Foot.
+    # Capture genuine terminal states, using the isolated seeded database.
+    key() {
+        xdotool key --clearmodifiers --delay 250 "$@"
+        sleep 0.3
+    }
+    command() {
+        key Escape
+        key colon
+        xdotool type --clearmodifiers --delay 70 "$1 "
+        key Return
+        key Escape
+    }
+
     sleep 1
-    xdotool key --clearmodifiers i
-    xdotool type --clearmodifiers "Look at that tiny paw."
+    capture inbox
+    key i
+    xdotool type --clearmodifiers --delay 70 "Look at that tiny paw."
     capture kitten-preview
-    xdotool key --clearmodifiers Escape ctrl+k
+    key Escape
+    key ctrl+k
     capture room-picker
-    if cmp -s "$work/kitten-preview.png" "$work/room-picker.png"; then
-        echo "The room picker did not open" >&2
-        exit 1
-    fi
-    xdotool key Escape ctrl+q
+    key Escape
+    key d d
+
+    key F1
+    capture keyboard-help
+    key Escape
+    key ctrl+Up
+    capture message-selected
+    key Escape
+    key f
+    xdotool type --clearmodifiers --delay 70 "garden"
+    capture room-filtered
+    key Return
+    capture garden-room
+    key f
+    xdotool type --clearmodifiers --delay 70 "studio"
+    key Return
+    key slash
+    xdotool type --clearmodifiers --delay 70 "conversation"
+    capture search-prompt
+    key Return
+    capture search-results
+    key Escape
+    key colon
+    xdotool type --clearmodifiers --delay 70 "whoami "
+    key Return
+    capture account-details
+    key Escape
+    command "pin"
+    capture pinned-room
+    command "unpin"
+    key Escape
+    key ctrl+q
 ' preview "$work"
 
 # Check the theme colors and kitten photo before replacing the published PNGs.
@@ -77,4 +119,22 @@ for name, colors in {
             sys.exit(f"{name}: kitten photo is missing from the capture")
 PY
 
-mv "$work/kitten-preview.png" "$work/room-picker.png" "$output/"
+python3 - "$work" <<'PY'
+import hashlib, json, pathlib, struct, sys
+root = pathlib.Path(sys.argv[1])
+names = ("inbox", "keyboard-help", "message-selected", "room-filtered",
+         "garden-room", "search-prompt", "search-results", "account-details",
+         "pinned-room", "kitten-preview", "room-picker")
+shots = []
+seen = set()
+for name in names:
+    data = (root / (name + ".png")).read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n"), name
+    digest = hashlib.sha256(data).hexdigest()
+    assert digest not in seen, f"Duplicate capture: {name}"
+    seen.add(digest)
+    width, height = struct.unpack(">II", data[16:24])
+    shots.append(dict(name=name, file=name + ".png", width=width, height=height, sha256=digest))
+(root / "manifest.json").write_text(json.dumps(shots, indent=2) + "\n")
+PY
+mv "$work/"*.png "$work/manifest.json" "$output/"
