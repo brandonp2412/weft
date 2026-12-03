@@ -4,7 +4,7 @@
     "file": "inbox.png",
     "width": 1244,
     "height": 826,
-    "sha256": "2610d92508ab8d803244eb711baf80fbf897afc53e69572d06fa3b49d2bab0f6"
+    "sha256": "c83f4d55b9ff2567582350405965fa76aecdf5c1cf2c66540ffc11448a96c153"
   },
   {
     "name": "keyboard-help",
@@ -18,7 +18,7 @@
     "file": "message-selected.png",
     "width": 1244,
     "height": 826,
-    "sha256": "c9e7481224d8f8c60957abea9e07821faeaffb0ba8b4b52df94c733f2be94779"
+    "sha256": "1cf00b544b4e1d06d7c1b8b9b94496d108115bfcc50b3bea8b2efa177cd5fbb1"
   },
   {
     "name": "room-filtered",
@@ -32,21 +32,21 @@
     "file": "garden-room.png",
     "width": 1244,
     "height": 826,
-    "sha256": "c05434aa83bbbc3315aa3276e51d5542e5f748d8f53c6275f6463d95574b66be"
+    "sha256": "1ab02a9056c7536fcb467d64b98284dd41227f10a444bde24515155f4f645af5"
   },
   {
     "name": "search-prompt",
     "file": "search-prompt.png",
     "width": 1244,
     "height": 826,
-    "sha256": "a6225cf933b8410aec671be9eff8963cedf2f90fd381153ef0e78fbde32c2f5e"
+    "sha256": "c08fb6415f32de4644815c30cd40cf16030208a30b570443d7012e210572759a"
   },
   {
     "name": "search-results",
     "file": "search-results.png",
     "width": 1244,
     "height": 826,
-    "sha256": "c9bb34a435b20894fd9016bc6f46d90e745a4f1d96a11ce3432d9815aaf7a8c1"
+    "sha256": "3a9ea1e19a48c943fb005834d2657c409e3c6f455720bce3ee837df943b70204"
   },
   {
     "name": "account-details",
@@ -60,14 +60,14 @@
     "file": "pinned-room.png",
     "width": 1244,
     "height": 826,
-    "sha256": "fa8d97f99ffa35af3fde2d294a4adc5424ac94f6b34324d45c956aa9ac575445"
+    "sha256": "f9a8ffcd66d80092e9c92351fe1382e9652d2a1e643561437ff521a3e0d90739"
   },
   {
     "name": "kitten-preview",
     "file": "kitten-preview.png",
     "width": 1244,
     "height": 826,
-    "sha256": "8230d447c53bbc95dc790c303cbd75d0156861fbe30847b8293799368b8bd10b"
+    "sha256": "eebdd18628a60cea9e5ea96aeb03cf47fa6b6efac06a29064c8b75517cf0c133"
   },
   {
     "name": "room-picker",

@@ -48,7 +48,11 @@ TZ=UTC LC_ALL=C.UTF-8 xvfb-run -a -s '-screen 0 1600x1000x24' bash -euo pipefail
     sleep 1
     capture inbox
     key i
-    xdotool type --clearmodifiers --delay 70 "Look at that tiny paw."
+    xdotool type --clearmodifiers --delay 0 "that paw haha"
+    # Force a fresh terminal frame after composing so xterm repaints sixels.
+    xdotool windowsize --usehints "$window" 110 37
+    sleep 0.3
+    xdotool windowsize --usehints "$window" 110 36
     capture kitten-preview
     key Escape
     key ctrl+k
@@ -71,7 +75,7 @@ TZ=UTC LC_ALL=C.UTF-8 xvfb-run -a -s '-screen 0 1600x1000x24' bash -euo pipefail
     xdotool type --clearmodifiers --delay 70 "studio"
     key Return
     key slash
-    xdotool type --clearmodifiers --delay 70 "conversation"
+    xdotool type --clearmodifiers --delay 70 "room"
     capture search-prompt
     key Return
     capture search-results
@@ -115,7 +119,8 @@ for name, colors in {
     if name == "kitten-preview":
         # The photo adds many shades that cover more pixels than antialiased text.
         photo_colors = sum(30 <= count <= 1200 for count in palette.values())
-        if photo_colors < 48:
+        blue_pixels = sum(count for (r, g, b), count in palette.items() if r < g < b and b - r > 20 and b > 80)
+        if photo_colors < 48 or blue_pixels < 15000:
             sys.exit(f"{name}: kitten photo is missing from the capture")
 PY
 
