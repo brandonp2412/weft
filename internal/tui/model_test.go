@@ -103,6 +103,15 @@ func TestLayoutFitsTerminal(t *testing.T) {
 			if len(lines) > size[1] {
 				t.Errorf("%v mode %q: height %d exceeds %d", size, mode, len(lines), size[1])
 			}
+			if mode == "" {
+				footer := ansi.Strip(lines[len(lines)-1])
+				if len(lines) != size[1] || !strings.Contains(footer, "●") {
+					t.Errorf("%v: connection footer must occupy the final terminal row, got %q", size, footer)
+				}
+				if m.sidebarWidth() > 0 && !strings.Contains(footer, "Find room") {
+					t.Errorf("%v: room shortcut must occupy the final terminal row, got %q", size, footer)
+				}
+			}
 			for i, l := range lines {
 				if w := ansi.StringWidth(l); w > size[0] {
 					t.Errorf("%v mode %q line %d: width %d exceeds %d: %q", size, mode, i, w, size[0], ansi.Strip(l))

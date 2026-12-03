@@ -345,11 +345,11 @@ func (m Model) sidebar() string {
 		}
 		rows = append(rows, s.Render(fit(text, w-1)))
 	}
-	for len(rows) < m.height-3 {
+	for len(rows) < m.height-2 {
 		rows = append(rows, "")
 	}
 	rows = append(rows, dimStyle.Render(clip("  "+oneLine(m.userID()), w-2)), dimStyle.Render("  Ctrl+K  Find room"))
-	return lipgloss.NewStyle().Width(w - 1).Height(m.height - 1).Background(panel).BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(line).Render(strings.Join(rows, "\n"))
+	return lipgloss.NewStyle().Width(w - 1).Height(m.height).Background(panel).BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(line).Render(strings.Join(rows, "\n"))
 }
 func (m Model) mainView() (string, []sixelPlacement) {
 	w := m.mainWidth()

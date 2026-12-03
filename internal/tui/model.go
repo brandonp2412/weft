@@ -306,12 +306,12 @@ func (m Model) sidebarRoomRange() (int, int) {
 			selected = i
 		}
 	}
-	available := max(1, m.height-8)
+	available := max(1, m.height-7)
 	start := max(0, selected-available+1)
 	return start, min(len(m.rooms), start+available)
 }
 func (m Model) timelineHeight() int {
-	return max(1, m.height-11-m.completionHeight()-m.composerPreviewHeight())
+	return max(1, m.height-10-m.completionHeight()-m.composerPreviewHeight())
 }
 func (m Model) visibleTimeline() (int, int) {
 	height := m.timelineHeight()

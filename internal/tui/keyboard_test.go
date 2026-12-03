@@ -106,7 +106,7 @@ func TestViSelectsVisibleMessages(t *testing.T) {
 		{ID: "below", Body: "Below"},
 	}
 	m.input.SetValue("draft")
-	m.height = 20
+	m.height = 19
 	m.renderTimeline()
 	top := m.spans["top"][0] + 1
 	m.scroll = len(m.rendered) - m.timelineHeight() - top
