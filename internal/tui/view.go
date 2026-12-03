@@ -13,16 +13,16 @@ import (
 )
 
 var (
-	ink         = lipgloss.Color("#D9E5E3")
-	muted       = lipgloss.Color("#80928F")
-	teal        = lipgloss.Color("#78DBC2")
-	gold        = lipgloss.Color("#EBCB8B")
-	red         = lipgloss.Color("#F29B9B")
-	bg          = lipgloss.Color("#101A1B")
-	panel       = lipgloss.Color("#152223")
-	line        = lipgloss.Color("#2A3D3D")
-	codeBG      = lipgloss.Color("#203031")
-	quoteColor  = lipgloss.Color("#A6B8B3")
+	ink         = lipgloss.Color("#E9E2D5")
+	muted       = lipgloss.Color("#A79E90")
+	teal        = lipgloss.Color("#F0B76F")
+	gold        = lipgloss.Color("#B8CDE5")
+	red         = lipgloss.Color("#F4A3A0")
+	bg          = lipgloss.Color("#191816")
+	panel       = lipgloss.Color("#23211E")
+	line        = lipgloss.Color("#403B34")
+	codeBG      = lipgloss.Color("#302B25")
+	quoteColor  = lipgloss.Color("#B8AD9D")
 	bodyStyle   = lipgloss.NewStyle().Foreground(ink)
 	dimStyle    = lipgloss.NewStyle().Foreground(muted)
 	accentStyle = lipgloss.NewStyle().Foreground(teal)
@@ -76,7 +76,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		day := t.Format("Monday, 2 January 2006")
 		grouped := i > 0 && continuesMessageGroup(msg, m.messages[i-1], day)
 		if day != date {
-			m.rendered = append(m.rendered, "", dimStyle.Render("  ── "+day+" ──"), "")
+			m.rendered = append(m.rendered, "", dimStyle.Render("  "+day+"  "+strings.Repeat("─", max(0, m.mainWidth()-ansi.StringWidth(day)-6))), "")
 			date = day
 		}
 		name := oneLine(m.names[msg.Sender])
@@ -110,7 +110,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			if selected {
 				prefix = "▎ "
 			}
-			heading := style.Render(fmt.Sprintf("%s%s  %s", prefix, name, t.Format(m.timeLayout())))
+			heading := style.Bold(true).Render(prefix+name) + dimStyle.Render("  "+t.Format(m.timeLayout()))
 			badgeStyle := style
 			if msg.Pending && msg.Error != "" {
 				badgeStyle = lipgloss.NewStyle().Foreground(red)
@@ -318,7 +318,7 @@ func (m Model) sidebar() string {
 		return ""
 	}
 	var rows []string
-	rows = append(rows, accentStyle.Bold(true).Render("  weft"), dimStyle.Render(clip("  MATRIX IN THE TERMINAL", w-2)), "", dimStyle.Render("  ROOMS"))
+	rows = append(rows, accentStyle.Bold(true).Render("  W E F T"), dimStyle.Render(clip("  Matrix", w-2)), "", dimStyle.Render(fit("  CONVERSATIONS", w-1)))
 	start, end := m.sidebarRoomRange()
 	for _, r := range m.rooms[start:end] {
 		icon := "  "
@@ -330,11 +330,14 @@ func (m Model) sidebar() string {
 		}
 		suffix := ""
 		if r.Unread > 0 {
-			suffix = " ●"
+			suffix = fmt.Sprintf(" %d", r.Unread)
+		}
+		if r.ID == m.current && icon == "  " {
+			icon = "› "
 		}
 		text := " " + icon + " " + oneLine(r.Title())
 		text = fit(text, w-2-ansi.StringWidth(suffix)) + suffix
-		s := lipgloss.NewStyle().Foreground(muted)
+		s := lipgloss.NewStyle().Foreground(ink)
 		if r.ID == m.current {
 			s = s.Foreground(teal).Background(line).Bold(true)
 		} else if r.Unread > 0 {
@@ -345,7 +348,7 @@ func (m Model) sidebar() string {
 	for len(rows) < m.height-3 {
 		rows = append(rows, "")
 	}
-	rows = append(rows, dimStyle.Render(clip("  "+oneLine(m.userID()), w-2)), dimStyle.Render("  ^K switch rooms"))
+	rows = append(rows, dimStyle.Render(clip("  "+oneLine(m.userID()), w-2)), dimStyle.Render("  Ctrl+K  Find room"))
 	return lipgloss.NewStyle().Width(w - 1).Height(m.height - 1).Background(panel).BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(line).Render(strings.Join(rows, "\n"))
 }
 func (m Model) mainView() (string, []sixelPlacement) {
@@ -359,7 +362,10 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	if r.Membership == "invite" {
 		badge = "  invitation · /join to accept"
 	}
-	header := accentStyle.Bold(true).Render(clip("  "+title, w-2)) + dimStyle.Render(clip(badge, max(0, w-ansi.StringWidth(title)-4)))
+	header := lipgloss.NewStyle().Foreground(ink).Bold(true).Render(clip("  "+title, w-2)) + dimStyle.Render(clip(badge, max(0, w-ansi.StringWidth(title)-4)))
+	if r.Encrypted && r.Membership != "invite" && w-ansi.StringWidth(header) >= 13 {
+		header = fit(header, w-13) + dimStyle.Render("Encrypted  ")
+	}
 	topic := oneLine(r.Topic)
 	if m.thread != "" {
 		topic = "Thread · Esc returns to the room"
@@ -367,7 +373,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	if topic == "" {
 		topic = r.ID
 	}
-	rows := []string{fit(header, w), dimStyle.Render(fit("  "+clip(topic, w-4), w)), dimStyle.Render(strings.Repeat("─", w))}
+	rows := []string{fit(header, w), dimStyle.Render(fit("  "+clip(topic, w-4), w)), lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", w))}
 	height := m.timelineHeight()
 	start, end := m.visibleTimeline()
 	timeline := m.rendered[start:end]
@@ -418,7 +424,13 @@ func (m Model) mainView() (string, []sixelPlacement) {
 			contextLine = strings.Join(users, ", ") + " typing…"
 		}
 	}
-	rows = append(rows, dimStyle.Render(fit("  "+clip(contextLine, w-4), w)), dimStyle.Render(strings.Repeat("─", w)))
+	if contextLine == "" {
+		contextLine = "Message · Enter send · Alt+Enter newline"
+		if m.settings.KeyboardMode == "vi" && !m.viInsert {
+			contextLine = "Message · i to compose"
+		}
+	}
+	rows = append(rows, dimStyle.Render(fit("  "+clip(contextLine, w-4), w)), lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", w)))
 	rows = append(rows, strings.Split(m.input.View(), "\n")...)
 	if tile := m.composerTile(); tile.image != nil {
 		images = append(images, sixelPlacement{tile: tile, x: m.sidebarWidth() + imageIndent, y: len(rows), rows: tile.rows()})
@@ -457,6 +469,9 @@ func (m Model) mainView() (string, []sixelPlacement) {
 		connection = "Working… · " + connection
 	}
 	footer := accentStyle.Render("  ● ") + dimStyle.Render(clip(oneLine(connection), w-6))
+	if w-ansi.StringWidth(footer) >= 11 {
+		footer = fit(footer, w-11) + dimStyle.Render("F1  Help  ")
+	}
 	rows = append(rows, fit(footer, w))
 	return lipgloss.NewStyle().Width(w).Height(m.height).Background(bg).Render(strings.Join(rows, "\n")), images
 }

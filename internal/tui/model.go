@@ -103,7 +103,14 @@ func NewWithSettings(ctx context.Context, b *matrix.Backend, db *store.Store, de
 		ctx = b.Context()
 	}
 	input := textarea.New()
-	input.Placeholder = "Write a message…  /help for commands"
+	input.Placeholder = "Write a message…"
+	styles := textarea.DefaultStyles(true)
+	for _, state := range []*textarea.StyleState{&styles.Focused, &styles.Blurred} {
+		state.Text = bodyStyle
+		state.Placeholder = dimStyle
+		state.CursorLine = bodyStyle
+	}
+	input.SetStyles(styles)
 	input.ShowLineNumbers = false
 	input.Prompt = "  "
 	input.SetHeight(3)

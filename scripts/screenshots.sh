@@ -96,8 +96,8 @@ import subprocess
 import sys
 
 for name, colors in {
-    "kitten-preview": ("78DBC2", "EBCB8B", "152223", "282828"),
-    "room-picker": ("78DBC2", "152223"),
+    "kitten-preview": ("F0B76F", "B8CDE5", "23211E", "191816"),
+    "room-picker": ("F0B76F", "23211E"),
 }.items():
     path = pathlib.Path(sys.argv[1]) / f"{name}.png"
     with path.open("rb") as png:
