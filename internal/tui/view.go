@@ -493,7 +493,7 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.WindowTitle = "weft"
 	if m.graphics != nil {
-		v.WindowTitle = m.graphics.frameTitle(images)
+		v.WindowTitle = m.graphics.frameTitle(content, images)
 	}
 	v.BackgroundColor = bg
 	v.ForegroundColor = ink

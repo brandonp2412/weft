@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,6 +51,7 @@ type sixelPlacement struct {
 type sixelFrame struct {
 	id     uint64
 	images []sixelPlacement
+	under  string // text rows covered by the images
 }
 
 type sixelOutput struct {
@@ -66,25 +68,46 @@ type sixelCrop struct {
 	firstRow, rows int
 }
 
+// Erase display (2J) and scroll or insert/delete line (S, T, L, M).
+var disturbsImages = regexp.MustCompile(`\x1b\[(2J|[0-9]*[LMST])`)
+
 const graphicsTitle = "weft:graphics:"
 const graphicsTitleSequence = "\x1b]2;" + graphicsTitle
 
 // Bubble Tea emits a changed window title in the same write as its text frame.
 // Use that sequence as a frame marker and restore the normal title on output.
-func (o *sixelOutput) frameTitle(images []sixelPlacement) string {
+// The marker only changes, and images are only repainted, when the placements
+// or the text rows under them change. Typing elsewhere stays cheap.
+func (o *sixelOutput) frameTitle(content string, images []sixelPlacement) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if len(o.pending) == 0 && len(images) == 0 {
 		return "weft"
 	}
-	if len(o.pending) == 0 || !slices.Equal(o.pending[len(o.pending)-1].images, images) {
+	under := coveredRows(content, images)
+	if last := len(o.pending) - 1; last < 0 || o.pending[last].under != under || !slices.Equal(o.pending[last].images, images) {
 		o.frameID++
 		if len(o.pending) == 16 {
 			o.pending = slices.Delete(o.pending, 0, 1)
 		}
-		o.pending = append(o.pending, sixelFrame{o.frameID, images})
+		o.pending = append(o.pending, sixelFrame{o.frameID, images, under})
 	}
 	return graphicsTitle + strconv.FormatUint(o.frameID, 10)
+}
+
+func coveredRows(content string, images []sixelPlacement) string {
+	if len(images) == 0 {
+		return ""
+	}
+	lines := strings.Split(content, "\n")
+	var under strings.Builder
+	for _, p := range images {
+		for y := p.y; y < min(p.y+p.rows, len(lines)); y++ {
+			under.WriteString(lines[y])
+			under.WriteByte('\n')
+		}
+	}
+	return under.String()
 }
 
 func (o *sixelOutput) Write(p []byte) (int, error) {
@@ -98,7 +121,9 @@ func (o *sixelOutput) Write(p []byte) (int, error) {
 		o.active = nil
 	}
 	marker := bytes.Index(p, []byte(graphicsTitleSequence))
-	if marker < 0 && len(o.active) == 0 {
+	// Without a new marker the image rows are unchanged. Repaint anyway if the
+	// renderer clears the screen or shifts lines, which can move the pixels.
+	if marker < 0 && !leaving && (len(o.active) == 0 || !disturbsImages.Match(p)) {
 		return o.File.Write(p)
 	}
 	// The text renderer can scroll or insert/delete rows even when the

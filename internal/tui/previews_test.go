@@ -112,8 +112,8 @@ func TestSixelOutputDrawsAfterTextAndClearsRemovedImage(t *testing.T) {
 	img.SetNRGBA(0, 0, color.NRGBA{R: 255, A: 255})
 	tile := sixelTile{image: img, width: 8, height: 16, cellWidth: 8, cellHeight: 16}
 	frame := []sixelPlacement{{tile: tile, x: 4, y: 2, rows: 1}}
-	start := "\x1b]2;" + out.frameTitle(frame) + "\x07first frame"
-	remove := "\x1b]2;" + out.frameTitle(nil) + "\x07second frame"
+	start := "\x1b]2;" + out.frameTitle("", frame) + "\x07first frame"
+	remove := "\x1b]2;" + out.frameTitle("", nil) + "\x07second frame"
 	for _, text := range []string{start, remove} {
 		if written, err := out.Write([]byte(text)); err != nil || written != len(text) {
 			t.Fatalf("write returned %d, %v", written, err)
@@ -142,7 +142,7 @@ func TestSixelOutputClearsBeforeScrollingUnchangedImages(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 8, 16))
 	tile := sixelTile{image: img, width: 8, height: 16, cellWidth: 8, cellHeight: 16}
 	placements := []sixelPlacement{{tile: tile, x: 4, y: 2, rows: 1}}
-	marker := "\x1b]2;" + out.frameTitle(placements) + "\x07"
+	marker := "\x1b]2;" + out.frameTitle("", placements) + "\x07"
 	if _, err := out.Write([]byte(marker)); err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +169,45 @@ func TestSixelOutputClearsBeforeScrollingUnchangedImages(t *testing.T) {
 		if !strings.HasPrefix(output, "\x1b[?2026h") || clear < len("\x1b[?2026h") || scroll <= clear || draw <= scroll || end <= draw {
 			t.Fatalf("incorrect erase/scroll/draw order: %q", output)
 		}
+	}
+}
+
+func TestSixelOutputSkipsRepaintWhileTyping(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "terminal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	out := &sixelOutput{File: file}
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 16))
+	tile := sixelTile{image: img, width: 8, height: 16, cellWidth: 8, cellHeight: 16}
+	placements := []sixelPlacement{{tile: tile, x: 4, y: 1, rows: 1}}
+	title := out.frameTitle("header\nimage\ndraft", placements)
+	if _, err := out.Write([]byte("\x1b]2;" + title + "\x07")); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.frameTitle("header\nimage\ndraft a", placements); got != title {
+		t.Fatalf("typing below an image changed the frame marker: %q", got)
+	}
+	if err := file.Truncate(0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	keystroke := "\x1b[?2026h\x1b[3;7Ha\x1b[?2026l"
+	if _, err := out.Write([]byte(keystroke)); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != keystroke {
+		t.Fatalf("keystroke repainted images: %q", data)
+	}
+	if got := out.frameTitle("header\nchanged\ndraft a", placements); got == title {
+		t.Fatal("changing text under an image must repaint it")
 	}
 }
 
