@@ -71,6 +71,7 @@ type Model struct {
 	attachment            *stagedAttachment
 	attachmentPreview     *image.NRGBA
 	fullscreenImage       *image.NRGBA
+	fullscreenID          string
 	previewing            string
 	previews              map[string]*image.NRGBA
 	previewOrder          []string
@@ -603,6 +604,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.reload()
 		return m, nil
+	case fullscreenImageMsg:
+		if v.image != nil && m.fullscreenImage != nil && v.eventID == m.fullscreenID {
+			m.fullscreenImage = v.image
+		}
+		return m, nil
 	case imagePreviewMsg:
 		if v.attachment != nil {
 			if v.attachment == m.attachment {
@@ -904,9 +910,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		start, end := m.visibleTimeline()
 		row := start + v.Y - timelineTop
 		column := v.X - m.sidebarWidth()
-		if image := m.previewAt(column, v.Y, start, end); image != nil {
-			m.fullscreenImage = image
-			return m, nil
+		if image, eventID := m.previewAt(column, v.Y, start, end); image != nil {
+			m.fullscreenImage, m.fullscreenID = image, eventID
+			return m, m.loadFullscreenImage(eventID)
 		}
 		if row >= start && row < end && column >= copyMessageColumn && column < copyMessageColumn+len(copyMessageButton) {
 			if body, ok := m.timelineCopy[row]; ok {

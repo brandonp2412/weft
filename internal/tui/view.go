@@ -205,7 +205,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 				}
 				if rows > 0 {
 					m.timelineImages = append(m.timelineImages, timelineImage{
-						row: len(m.rendered), rows: rows, columns: ansi.StringWidth(lines[0]) - imageIndent, image: thumb,
+						row: len(m.rendered), rows: rows, columns: ansi.StringWidth(lines[0]) - imageIndent, image: thumb, eventID: msg.ID,
 					})
 				}
 			}

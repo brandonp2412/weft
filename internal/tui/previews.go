@@ -31,6 +31,11 @@ const (
 	maxImageDimension = 8192
 )
 
+type fullscreenImageMsg struct {
+	eventID string
+	image   *image.NRGBA
+}
+
 type imagePreviewMsg struct {
 	eventID    string
 	attachment *stagedAttachment
@@ -39,6 +44,11 @@ type imagePreviewMsg struct {
 
 // decodePreview bounds both the decoded source and the stored thumbnail.
 func decodePreview(data []byte) *image.NRGBA {
+	return decodeImageFit(data, maxPreviewWidth, maxPreviewHeight)
+}
+
+// decodeImageFit is decodePreview with a caller-chosen bound, never upscaling.
+func decodeImageFit(data []byte, maxWidth, maxHeight int) *image.NRGBA {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width < 1 || config.Height < 1 ||
 		config.Width > maxImageDimension || config.Height > maxImageDimension ||
@@ -55,7 +65,7 @@ func decodePreview(data []byte) *image.NRGBA {
 	}
 	orientation := media.JPEGOrientation(data)
 	uprightWidth, uprightHeight := orientation.Size(bounds.Dx(), bounds.Dy())
-	width, height := previewSize(uprightWidth, uprightHeight, min(uprightWidth, maxPreviewWidth), min(uprightHeight, maxPreviewHeight))
+	width, height := previewSize(uprightWidth, uprightHeight, min(uprightWidth, maxWidth), min(uprightHeight, maxHeight))
 	width, height = orientation.Size(width, height)
 	thumb := image.NewNRGBA(image.Rect(0, 0, width, height))
 	if width == bounds.Dx() && height == bounds.Dy() {
@@ -301,35 +311,55 @@ func (m Model) composerPreview() []string {
 type timelineImage struct {
 	row, rows, columns int
 	image              *image.NRGBA
+	eventID            string
 }
 
-func (m Model) previewAt(column, y, start, end int) *image.NRGBA {
+func (m Model) previewAt(column, y, start, end int) (*image.NRGBA, string) {
 	column -= imageIndent
 	if column < 0 {
-		return nil
+		return nil, ""
 	}
 	row := start + y - timelineTop
 	if row >= start && row < end {
 		for _, preview := range m.timelineImages {
 			if row >= preview.row && row < preview.row+preview.rows && column < preview.columns {
-				return preview.image
+				return preview.image, preview.eventID
 			}
 		}
 	}
 	if m.attachmentPreview == nil {
-		return nil
+		return nil, ""
 	}
 	top := timelineTop + m.timelineHeight() + len(m.completionRows()) + 2 + lipgloss.Height(m.input.View())
 	if offset := y - top; offset >= 0 && offset < m.composerPreviewHeight() {
 		if tile := m.composerTile(); tile.image != nil {
 			if column < tile.columns() {
-				return tile.image
+				return tile.image, ""
 			}
 		} else if column < lipgloss.Width(m.composerPreview()[offset])-imageIndent {
-			return m.attachmentPreview
+			return m.attachmentPreview, ""
 		}
 	}
-	return nil
+	return nil, ""
+}
+
+// loadFullscreenImage fetches the original at the resolution the screen can
+// show, since the timeline thumbnail is capped at maxPreviewWidth.
+func (m Model) loadFullscreenImage(eventID string) tea.Cmd {
+	if eventID == "" || m.backend == nil || !m.sixelSupported || m.cellWidth <= 0 || m.cellHeight <= 0 {
+		return nil
+	}
+	maxWidth, maxHeight := m.width*m.cellWidth, (m.height-1)*m.cellHeight
+	backend, ctx := m.backend, m.ctx
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		data, err := backend.ImagePreview(ctx, eventID, previewBytes, false)
+		if err != nil {
+			return fullscreenImageMsg{eventID: eventID}
+		}
+		return fullscreenImageMsg{eventID: eventID, image: decodeImageFit(data, maxWidth, maxHeight)}
+	}
 }
 
 func (m Model) fullscreenImageView() (string, []sixelPlacement) {
