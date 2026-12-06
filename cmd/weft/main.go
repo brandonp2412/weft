@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -61,6 +63,9 @@ Press F1 or type /help inside the client for commands.
 	if *showVersion {
 		fmt.Println("weft", version)
 		return nil
+	}
+	if addr := os.Getenv("WEFT_PPROF"); addr != "" {
+		go func() { _ = http.ListenAndServe(addr, nil) }()
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

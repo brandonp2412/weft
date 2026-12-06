@@ -560,15 +560,22 @@ func (b *Backend) retryDecrypt(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
+	decrypted := false
 	for _, raw := range raws {
 		var evt event.Event
 		if json.Unmarshal(raw, &evt) != nil {
 			continue
 		}
 		_ = evt.Content.ParseRaw(evt.Type)
-		b.decryptEvent(ctx, &evt)
+		if b.tryDecrypt(ctx, &evt) {
+			decrypted = true
+		}
 	}
-	b.Changed()
+	// Only wake the UI when something changed; a spurious refresh reloads the
+	// whole timeline from SQLite.
+	if decrypted {
+		b.Changed()
+	}
 	return nil
 }
 
@@ -582,6 +589,7 @@ func (b *Backend) maintenanceLoop() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastBackup := time.Time{}
+	lastRetry := time.Now()
 	for {
 		select {
 		case <-b.ctx.Done():
@@ -592,7 +600,11 @@ func (b *Backend) maintenanceLoop() {
 		if e := b.fillGap(ctx); e != nil && b.ctx.Err() == nil {
 			b.notice("History gap: "+e.Error(), true)
 		}
-		_ = b.RetryDecrypt(ctx)
+		// Keys that arrive trigger their own retry; this is only a fallback.
+		if time.Since(lastRetry) > time.Minute {
+			_ = b.RetryDecrypt(ctx)
+			lastRetry = time.Now()
+		}
 		if time.Since(lastBackup) > time.Minute {
 			if e := b.Backup(ctx); e != nil {
 				b.Client.Log.Debug().Err(e).Msg("Key backup unavailable")

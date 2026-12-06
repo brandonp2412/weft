@@ -20,11 +20,16 @@ type manualCryptoSyncer struct {
 }
 
 func (b *Backend) decryptEvent(ctx context.Context, evt *event.Event) {
+	b.tryDecrypt(ctx, evt)
+}
+
+// tryDecrypt reports whether the event was decrypted and handled.
+func (b *Backend) tryDecrypt(ctx context.Context, evt *event.Event) bool {
 	decrypted, e := b.Crypto.Decrypt(ctx, evt)
 	if e == nil {
 		decrypted.Mautrix.EventSource |= event.SourceDecrypted
 		b.handleEvent(ctx, decrypted)
-		return
+		return true
 	}
 	if errors.Is(e, cryptohelper.NoSessionFound) {
 		c := evt.Content.AsEncrypted()
@@ -40,6 +45,7 @@ func (b *Backend) decryptEvent(ctx context.Context, evt *event.Event) {
 			}
 		}
 	}
+	return false
 }
 func (b *Backend) StartVerification(ctx context.Context, to id.UserID) (id.VerificationTransactionID, error) {
 	b.cryptoMu.Lock()
