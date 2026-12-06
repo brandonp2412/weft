@@ -482,6 +482,8 @@ func (m Model) View() tea.View {
 		content, images = m.fullscreenImageView()
 	} else if m.width < 36 || m.height < 14 {
 		content = "weft\nResize the terminal to at least 36 × 14.\nCtrl+C exits."
+	} else if m.mode == "attach" {
+		content, images = m.attachView()
 	} else if m.mode != "" {
 		content = m.modalView()
 	} else {
@@ -624,6 +626,7 @@ Messages: Ctrl+↑/↓ to select, then use selected or $eventID
 /thread selected [text]   /back             /react selected emoji
 /redact selected [reason]                  /read
 /readall mark all chats read
+/attach [path]                      browse and upload with a caption
 /upload /path/to/file                /download selected [/save/path]
 /image /path/to/image or mxc://server/media [caption]
 /embed selected [caption]           Reuse an existing image

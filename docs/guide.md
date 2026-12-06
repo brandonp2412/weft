@@ -189,6 +189,7 @@ To refer to a message, select it with Ctrl+↑/↓ and use `selected`, or use a 
 | `/me action` | Send an emote |
 | `/react #3 emoji` | Add a reaction |
 | `/redact #3 [reason]` | Delete a message, subject to room permissions |
+| `/attach [path]` | Open the file picker to choose a file, preview it, add a caption, and upload. A folder path starts there; a file path goes straight to the caption. |
 | `/upload /path/to/file` | Upload an attachment; paths may contain spaces |
 | `/image /path/to/image` | Upload an image (also supported by `/upload`) |
 | `/image mxc://server/media [caption]` | Embed an existing unencrypted Matrix image |
@@ -219,6 +220,13 @@ To refer to a message, select it with Ctrl+↑/↓ and use `selected`, or use a 
 | `/help`, `/quit` | Open help / quit |
 
 Start a normal message with `//` to send a leading `/`. In the verification dialog, `a` accepts a request, `y` confirms matching symbols, and `n` rejects it. Escape only hides the dialog; `/cancel` cancels the verification.
+
+In the `/attach` screen, type to filter or enter a path such as `~/Pictures/`.
+Up and Down move, Enter opens a folder or chooses a file, and Left or Backspace
+goes up. Type a leading `.` to show hidden files. After choosing a file, add an
+optional caption and press Enter to upload; Esc goes back. The mouse wheel and
+clicks work too, and you can drop a file onto the screen to choose it. Image
+previews need `image_previews = true` and a terminal at least 72 columns wide.
 
 Drag an image or file from your file manager into the terminal, then press Enter
 to upload it. This works with terminals that paste a local path or `file://` URL,

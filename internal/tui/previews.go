@@ -272,16 +272,28 @@ func (m *Model) previewAttachment() tea.Cmd {
 		result := imagePreviewMsg{attachment: attachment}
 		if attachment.path == "" {
 			result.image = decodePreview(data)
-		} else if file, err := os.Open(attachment.path); err == nil {
-			defer file.Close()
-			if info, err := file.Stat(); err == nil && info.Mode().IsRegular() && info.Size() <= previewBytes {
-				if data, err := io.ReadAll(io.LimitReader(file, previewBytes+1)); err == nil && len(data) <= previewBytes {
-					result.image = decodePreview(data)
-				}
-			}
+		} else {
+			result.image = decodePreviewFile(attachment.path)
 		}
 		return result
 	}
+}
+
+// decodePreviewFile returns nil for anything that is not a small enough image.
+func decodePreviewFile(path string) *image.NRGBA {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() > previewBytes {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(file, previewBytes+1))
+	if err != nil || len(data) > previewBytes {
+		return nil
+	}
+	return decodePreview(data)
 }
 
 func (m Model) composerPreviewRows() int {

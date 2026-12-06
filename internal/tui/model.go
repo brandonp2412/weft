@@ -68,6 +68,8 @@ type Model struct {
 	verification          *matrix.Verification
 	busy                  bool
 	clipboardRequest      uint64
+	attach                *attachScreen
+	attachDir             string // folder /attach used last
 	attachment            *stagedAttachment
 	attachmentPreview     *image.NRGBA
 	fullscreenImage       *image.NRGBA
@@ -441,6 +443,7 @@ func (m *Model) closePrompt() {
 	}
 	m.details = ""
 	m.search = nil
+	m.attach = nil
 }
 func (m Model) filteredRooms() []store.Room {
 	q := strings.ToLower(m.prompt.Value())
@@ -491,7 +494,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if next.settings.ImagePreviews {
 		next.clampScroll()
-		preview = next.nextImagePreview()
+		if preview = next.nextImagePreview(); preview == nil {
+			preview = next.nextAttachPreview()
+		}
 	}
 	if queued == nil && preview == nil {
 		return next, cmd
@@ -534,6 +539,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.prompt.SetWidth(max(10, min(100, max(28, m.width-8))-6))
 		m.renderTimeline()
 		m.clampScroll()
+		m.resizeAttach()
 		if m.sixelSupported {
 			return m, tea.Raw(ansi.WindowOp(16))
 		}
@@ -579,6 +585,23 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m.Update(v.result)
+	case attachResultMsg:
+		v.screen.sending = false
+		if m.mode == "attach" && m.attach == v.screen {
+			if v.result.err == nil {
+				m.closeAttach()
+				m.scroll = 0
+			} else {
+				v.screen.notice = v.result.err.Error()
+			}
+		}
+		return m.Update(v.result)
+	case attachPreviewMsg:
+		v.screen.loading = false
+		if v.screen.previewed == v.path {
+			v.screen.preview = v.image
+		}
+		return m, nil
 	case resultMsg:
 		if !v.history {
 			m.busy = false
@@ -664,6 +687,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusError = true
 			return m, nil
 		}
+		if m.mode == "attach" {
+			return m.pasteAttach(v)
+		}
 		if m.mode == "" {
 			if path, ok := droppedFile(v.Content); ok {
 				m.clipboardRequest++
@@ -702,7 +728,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if key == "ctrl+v" {
 			switch m.mode {
-			case "", "rooms", "search", "recover", "recover-passphrase", "setup-keys":
+			case "", "attach", "rooms", "search", "recover", "recover-passphrase", "setup-keys":
 				cmd := m.pasteClipboard()
 				return m, cmd
 			}
@@ -904,6 +930,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if m.mode == "attach" && v.Button == tea.MouseLeft && m.width >= 36 && m.height >= 14 {
+			return m.clickAttach(v.X, v.Y)
+		}
 		if v.Button != tea.MouseLeft || m.mode != "" || m.width < 36 || m.height < 14 {
 			return m, nil
 		}
@@ -931,6 +960,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.MouseWheelMsg:
 		if m.fullscreenImage != nil {
+			return m, nil
+		}
+		if m.mode == "attach" {
+			if m.attach.chosen == "" {
+				switch v.String() {
+				case "wheelup":
+					m.moveAttach(-m.settings.MouseScrollLines)
+				case "wheeldown":
+					m.moveAttach(m.settings.MouseScrollLines)
+				}
+			}
 			return m, nil
 		}
 		switch v.String() {
@@ -966,6 +1006,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := v.String()
+	if m.mode == "attach" {
+		return m.updateAttach(v)
+	}
 	if m.mode == "quit" {
 		switch key {
 		case "y", "Y":

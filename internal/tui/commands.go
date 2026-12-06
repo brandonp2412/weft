@@ -92,6 +92,8 @@ func (m *Model) command(line string) tea.Cmd {
 		return m.run(success, func(ctx context.Context) error {
 			return m.backend.PinRoom(ctx, room, pinned)
 		})
+	case "attach":
+		return m.openAttach(arg)
 	case "rooms":
 		m.openPrompt("rooms")
 		return nil
