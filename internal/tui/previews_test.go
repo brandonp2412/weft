@@ -273,3 +273,61 @@ func TestSixelOutputDetectsRendererScrolls(t *testing.T) {
 		}
 	}
 }
+
+// The real renderer erases lines holding wide characters even when only
+// another line changed, so the image rows on them must be painted again.
+func TestSixelOutputRepaintsRowsBesideEmoji(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "terminal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	out := &sixelOutput{File: file}
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 48))
+	tile := sixelTile{image: img, width: 8, height: 48, cellWidth: 8, cellHeight: 16}
+	placements := []sixelPlacement{{tile: tile, x: 30, y: 1, rows: 3}}
+	renderer := uv.NewTerminalRenderer(out, []string{"TERM=foot"})
+	renderer.SetFullscreen(true)
+	screen := uv.NewScreenBuffer(40, 6)
+	render := func(draft string) string {
+		content := "header\nplain\n\U0001F6E1\uFE0F shield\n\U0001F3E1 house\nfooter\n" + draft
+		title := out.frameTitle(content, placements)
+		screen.Clear()
+		uv.NewStyledString(content).Draw(screen, screen.Bounds())
+		renderer.Render(screen.RenderBuffer)
+		if err := file.Truncate(0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		// Stand in for Bubble Tea, which sends the title with the first frame.
+		if draft == "a" {
+			if _, err := out.Write([]byte("\x1b]2;" + title + "\x07")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := renderer.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	render("a")
+	output := render("ab")
+	if !strings.Contains(output, "\x1b[K") {
+		t.Fatalf("renderer no longer erases emoji lines: %q", output)
+	}
+	erase := strings.LastIndex(output, "\x1b[K")
+	for _, row := range []string{"\x1b[3;31H\x1bP", "\x1b[4;31H\x1bP"} {
+		if strings.Index(output, row) < erase {
+			t.Fatalf("image row %q not repainted after erase: %q", row, output)
+		}
+	}
+	if count := strings.Count(output, "\x1bP"); count != 2 {
+		t.Fatalf("repainted %d slices, want only the 2 emoji rows: %q", count, output)
+	}
+}

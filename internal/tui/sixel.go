@@ -52,6 +52,7 @@ type sixelFrame struct {
 	id     uint64
 	images []sixelPlacement
 	under  string // text rows covered by the images
+	wiped  []sixelPlacement
 }
 
 type sixelOutput struct {
@@ -59,6 +60,8 @@ type sixelOutput struct {
 	mu      sync.Mutex
 	pending []sixelFrame
 	active  []sixelPlacement
+	// One-row slices of active images that share a line with a wide character.
+	wiped   []sixelPlacement
 	frameID uint64
 	encoded map[sixelCrop]string
 }
@@ -94,7 +97,7 @@ func (o *sixelOutput) frameTitle(content string, images []sixelPlacement) string
 		if len(o.pending) == 16 {
 			o.pending = slices.Delete(o.pending, 0, 1)
 		}
-		o.pending = append(o.pending, sixelFrame{o.frameID, images, under})
+		o.pending = append(o.pending, sixelFrame{o.frameID, images, under, wipedRows(content, images)})
 	}
 	return graphicsTitle + strconv.FormatUint(o.frameID, 10)
 }
@@ -114,6 +117,40 @@ func coveredRows(content string, images []sixelPlacement) string {
 	return under.String()
 }
 
+// The renderer cannot trust the terminal to measure wide characters as it
+// does, so whenever the screen changes it erases and rewrites every line that
+// holds one, changed or not. That takes the image pixels on the line with it.
+// Return those image rows as slices that can be repainted on their own.
+func wipedRows(content string, images []sixelPlacement) []sixelPlacement {
+	if len(images) == 0 {
+		return nil
+	}
+	lines := strings.Split(content, "\n")
+	var wiped []sixelPlacement
+	for _, p := range images {
+		for row := range min(p.rows, len(lines)-p.y) {
+			if hasWideCharacter(lines[p.y+row]) {
+				wiped = append(wiped, sixelPlacement{tile: p.tile, x: p.x, y: p.y + row, firstRow: p.firstRow + row, rows: 1})
+			}
+		}
+	}
+	return wiped
+}
+
+func hasWideCharacter(line string) bool {
+	for text := ansi.Strip(line); text != ""; {
+		cluster, width := ansi.FirstGraphemeCluster(text, ansi.GraphemeWidth)
+		if cluster == "" {
+			break
+		}
+		if width > 1 || ansi.StringWidthWc(cluster) != width {
+			return true
+		}
+		text = text[len(cluster):]
+	}
+	return false
+}
+
 func (o *sixelOutput) Write(p []byte) (int, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -122,13 +159,21 @@ func (o *sixelOutput) Write(p []byte) (int, error) {
 	// Never draw into the normal screen on shutdown or suspension.
 	leaving := bytes.Contains(p, []byte(ansi.ResetModeAltScreenSaveCursor))
 	if leaving {
-		o.active = nil
+		o.active, o.wiped = nil, nil
 	}
 	marker := bytes.Index(p, []byte(graphicsTitleSequence))
 	// Without a new marker the image rows are unchanged. Repaint anyway if the
 	// renderer clears the screen or shifts lines, which can move the pixels.
 	if marker < 0 && !leaving && (len(o.active) == 0 || !disturbsImages.Match(p)) {
-		return o.File.Write(p)
+		if len(o.wiped) == 0 || !bytes.Contains(p, []byte(ansi.EraseLineRight)) {
+			return o.File.Write(p)
+		}
+		frame.Write(p)
+		o.paint(&frame, o.wiped)
+		if _, err := o.File.Write(frame.Bytes()); err != nil {
+			return 0, err
+		}
+		return inputLength, nil
 	}
 	// The text renderer can scroll or insert/delete rows even when the
 	// logical image placements are unchanged. Terminals move existing
@@ -150,7 +195,7 @@ func (o *sixelOutput) Write(p []byte) (int, error) {
 			id, _ := strconv.ParseUint(string(p[i+len(graphicsTitleSequence):i+end]), 10, 64)
 			for _, next := range o.pending {
 				if !leaving && next.id == id {
-					o.active = next.images
+					o.active, o.wiped = next.images, next.wiped
 					break
 				}
 			}
@@ -160,29 +205,35 @@ func (o *sixelOutput) Write(p []byte) (int, error) {
 		}
 	}
 	frame.Write(p)
-	if len(o.active) != 0 {
-		// Paint after the text so printing the cells under an image cannot erase it.
-		var images bytes.Buffer
-		images.WriteString(ansi.SaveCursor)
-		for _, placement := range o.active {
-			images.WriteString(ansi.CursorPosition(placement.x+1, placement.y+1))
-			images.WriteString(o.sixel(placement))
-		}
-		images.WriteString(ansi.RestoreCursor)
-		if end := bytes.LastIndex(frame.Bytes(), []byte(ansi.ResetModeSynchronizedOutput)); end >= 0 {
-			tail := bytes.Clone(frame.Bytes()[end:])
-			frame.Truncate(end)
-			frame.Write(images.Bytes())
-			frame.Write(tail)
-		} else {
-			frame.Write(images.Bytes())
-		}
-	}
+	o.paint(&frame, o.active)
 	_, err := o.File.Write(frame.Bytes())
 	if err != nil {
 		return 0, err
 	}
 	return inputLength, nil
+}
+
+// paint draws after the text, so printing the cells under an image cannot
+// erase it, and inside synchronized output when the frame uses it.
+func (o *sixelOutput) paint(frame *bytes.Buffer, placements []sixelPlacement) {
+	if len(placements) == 0 {
+		return
+	}
+	var images bytes.Buffer
+	images.WriteString(ansi.SaveCursor)
+	for _, placement := range placements {
+		images.WriteString(ansi.CursorPosition(placement.x+1, placement.y+1))
+		images.WriteString(o.sixel(placement))
+	}
+	images.WriteString(ansi.RestoreCursor)
+	if end := bytes.LastIndex(frame.Bytes(), []byte(ansi.ResetModeSynchronizedOutput)); end >= 0 {
+		tail := bytes.Clone(frame.Bytes()[end:])
+		frame.Truncate(end)
+		frame.Write(images.Bytes())
+		frame.Write(tail)
+	} else {
+		frame.Write(images.Bytes())
+	}
 }
 
 func clearSixels(out *bytes.Buffer, images []sixelPlacement) {
@@ -211,7 +262,7 @@ func (o *sixelOutput) sixel(p sixelPlacement) string {
 		return ""
 	}
 	encoded := ansi.SixelGraphics(0, 1, 0, payload.Bytes())
-	if len(o.encoded) >= 64 || o.encoded == nil {
+	if len(o.encoded) >= 256 || o.encoded == nil {
 		o.encoded = make(map[sixelCrop]string)
 	}
 	o.encoded[key] = encoded
