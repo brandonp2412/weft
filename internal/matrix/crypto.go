@@ -3,7 +3,6 @@ package matrix
 import (
 	"context"
 	"errors"
-	"time"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto/cryptohelper"
@@ -34,13 +33,15 @@ func (b *Backend) tryDecrypt(ctx context.Context, evt *event.Event) bool {
 	if errors.Is(e, cryptohelper.NoSessionFound) {
 		c := evt.Content.AsEncrypted()
 		session := string(c.SessionID)
-		if time.Since(b.keyRequests[session]) > time.Minute {
-			b.keyRequests[session] = time.Now()
+		// Ask once per run. Some keys no longer exist anywhere, and the fallback
+		// retry would otherwise repeat the request to every device forever.
+		if !b.keyRequests[session] {
 			// Dispatch through the worker after the current sync/crypto operation ends.
 			select {
 			case b.tasks <- func(ctx context.Context) {
 				b.Crypto.RequestSession(ctx, evt.RoomID, c.SenderKey, c.SessionID, evt.Sender, "")
 			}:
+				b.keyRequests[session] = true
 			default:
 			}
 		}

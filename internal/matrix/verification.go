@@ -121,6 +121,7 @@ func (b *Backend) Recover(ctx context.Context, secret string, passphrase bool) e
 		return fmt.Errorf("save verified backup state: %w", e)
 	}
 	b.notice("Device verified; restored key backup "+string(version), false)
+	clear(b.keyRequests) // a newly verified device may now be sent keys
 	return b.retryDecrypt(ctx)
 }
 

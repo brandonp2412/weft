@@ -36,7 +36,7 @@ type Verification struct {
 }
 type Backend struct {
 	cryptoMu                 sync.Mutex
-	keyRequests              map[string]time.Time
+	keyRequests              map[string]bool
 	tasks                    chan func(context.Context)
 	Client                   *mautrix.Client
 	Store                    *store.Store
@@ -83,7 +83,7 @@ func Open(ctx context.Context, dir string, c *config.Config) (*Backend, error) {
 	cli.Log = zerolog.New(logFile).Level(zerolog.WarnLevel).With().Timestamp().Logger()
 	cli.UserAgent = "weft/0.1.0"
 	runCtx, cancel := context.WithCancel(ctx)
-	b := &Backend{keyRequests: map[string]time.Time{}, tasks: make(chan func(context.Context), 32), Client: cli, Store: s, Notifications: make(chan store.Message, 64), Updates: make(chan struct{}, 1), Notices: make(chan Notice, 64), Verifications: make(chan Verification, 16), ctx: runCtx, cancel: cancel, wake: make(chan struct{}, 1), synced: make(chan struct{}), typing: make(map[string][]string), logFile: logFile}
+	b := &Backend{keyRequests: map[string]bool{}, tasks: make(chan func(context.Context), 32), Client: cli, Store: s, Notifications: make(chan store.Message, 64), Updates: make(chan struct{}, 1), Notices: make(chan Notice, 64), Verifications: make(chan Verification, 16), ctx: runCtx, cancel: cancel, wake: make(chan struct{}, 1), synced: make(chan struct{}), typing: make(map[string][]string), logFile: logFile}
 	cleanup := func(err error) (*Backend, error) { cancel(); s.Close(); logFile.Close(); return nil, err }
 	ds := cli.Syncer.(*mautrix.DefaultSyncer)
 	// Raw encrypted events are persisted before the helper tries decryption.
@@ -430,7 +430,7 @@ func (b *Backend) outboxLoop() {
 	case <-b.ctx.Done():
 		return
 	}
-	_ = b.RetryDecrypt(b.ctx)
+	_ = b.retryStored(b.ctx)
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -536,7 +536,17 @@ func (b *Backend) History(ctx context.Context, room string) error {
 	b.Changed()
 	return e
 }
+
+// RetryDecrypt is the user's /retry: it also asks for missing keys again.
 func (b *Backend) RetryDecrypt(ctx context.Context) error {
+	b.cryptoMu.Lock()
+	defer b.cryptoMu.Unlock()
+	clear(b.keyRequests)
+	return b.retryDecrypt(ctx)
+}
+
+// retryStored retries stored messages without repeating key requests.
+func (b *Backend) retryStored(ctx context.Context) error {
 	b.cryptoMu.Lock()
 	defer b.cryptoMu.Unlock()
 	return b.retryDecrypt(ctx)
@@ -602,7 +612,7 @@ func (b *Backend) maintenanceLoop() {
 		}
 		// Keys that arrive trigger their own retry; this is only a fallback.
 		if time.Since(lastRetry) > time.Minute {
-			_ = b.RetryDecrypt(ctx)
+			_ = b.retryStored(ctx)
 			lastRetry = time.Now()
 		}
 		if time.Since(lastBackup) > time.Minute {
