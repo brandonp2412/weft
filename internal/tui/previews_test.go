@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 func TestDecodePreviewJPEGOrientation(t *testing.T) {
@@ -229,5 +231,45 @@ func TestSixelRasterTopPaddingAndScrollCrop(t *testing.T) {
 	second := sixelRaster(sixelPlacement{tile: tile, firstRow: 1, rows: 1})
 	if second.Bounds().Dy() != 11 || second.NRGBAAt(0, 0).R != 14 || second.NRGBAAt(0, 10).R != 24 {
 		t.Fatal("scroll crop repeated padding or lost image pixels")
+	}
+}
+
+// A hard scroll moves sixel pixels with the text, so every way the real
+// renderer has of scrolling must be recognised.
+func TestSixelOutputDetectsRendererScrolls(t *testing.T) {
+	const width, height = 40, 20
+	for _, shift := range []int{-3, -1, 1, 3} {
+		for _, region := range [][2]int{{0, height}, {2, height - 3}, {2, height}} {
+			var out bytes.Buffer
+			renderer := uv.NewTerminalRenderer(&out, []string{"TERM=foot"})
+			renderer.SetFullscreen(true)
+			renderer.SetScrollOptim(true)
+			screen := uv.NewScreenBuffer(width, height)
+			render := func(offset int) {
+				lines := make([]string, height)
+				for y := range lines {
+					lines[y] = fmt.Sprintf("fixed row %d", y)
+					if y >= region[0] && y < region[1] {
+						lines[y] = strings.Repeat(string(rune('A'+y+offset)), width-1)
+					}
+				}
+				screen.Clear()
+				uv.NewStyledString(strings.Join(lines, "\n")).Draw(screen, screen.Bounds())
+				renderer.Render(screen.RenderBuffer)
+				if err := renderer.Flush(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if shift == 1 && region == [2]int{0, height} {
+				continue // a bare newline; Weft never scrolls its whole screen
+			}
+			render(4)
+			out.Reset()
+			render(4 + shift)
+			// Scrolling renders far less than a full repaint of the region.
+			if out.Len() < width*8 && !disturbsImages.Match(out.Bytes()) {
+				t.Errorf("shift %d of rows %v went undetected: %q", shift, region, out.String())
+			}
+		}
 	}
 }

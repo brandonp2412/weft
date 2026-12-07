@@ -68,8 +68,12 @@ type sixelCrop struct {
 	firstRow, rows int
 }
 
-// Erase display (2J) and scroll or insert/delete line (S, T, L, M).
-var disturbsImages = regexp.MustCompile(`\x1b\[(2J|[0-9]*[LMST])`)
+// Erase display (2J), scroll or insert/delete line (S, T, L, M), set a scroll
+// region (r) and reverse index (ESC M). The renderer scrolls a region by one
+// line with a bare newline or reverse index, so the region itself has to count.
+// A newline scrolling the whole screen is not listed: it cannot be told from
+// cursor movement, and Weft's header and footer never scroll with the rest.
+var disturbsImages = regexp.MustCompile(`\x1b(M|\[(2J|[0-9]*[LMST]|[0-9;]*r))`)
 
 const graphicsTitle = "weft:graphics:"
 const graphicsTitleSequence = "\x1b]2;" + graphicsTitle
