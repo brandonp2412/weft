@@ -1,0 +1,1 @@
+Redesigned terminal interface with a warmer color palette. Added /attach to pick a file with preview and caption. Image previews open fullscreen at full resolution, with fixes for images disappearing or flickering while scrolling. Shift+Tab cycles backward through chats. Fewer spurious timeline reloads, and missing room keys are requested once.
