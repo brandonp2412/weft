@@ -3,7 +3,7 @@
 keyboard_mode = "normal" # "normal" or "vi"
 time_format = "24h" # "12h" (AM/PM) or "24h"
 show_sidebar = true
-image_previews = false # Show image thumbnails in chat and for staged attachments.
+image_previews = false # Show image thumbnails in chat and for staged attachments, and room pictures in the sidebar (sixel terminals).
 show_sending_indicators = true # Show slow-send indicators; failures always remain visible.
 queued_indicator_delay_ms = 1000 # Show queued status after this many milliseconds (0 = immediately).
 history_limit = 150 # Initial cached messages per room (1–10000).

@@ -12,16 +12,19 @@ import (
 
 const demoImageID = "$demo-image"
 
+// demoAvatar is a made-up room avatar URI that the demo preloads.
+const demoAvatar = "mxc://weft.local/garden"
+
 // CC0 photo: https://commons.wikimedia.org/wiki/File:A_curious_kitten_(Pixabay).jpg
 //
 //go:embed demo-kitten.jpg
 var demoImage []byte
 
 func SeedDemo(db *store.Store) error {
-	rooms := []store.Room{{ID: "!studio:weft.local", Name: "The studio", Topic: "Work in progress and general chat", Encrypted: true, Unread: 3}, {ID: "!matrix:weft.local", Name: "Matrix development", Topic: "Matrix client development", Unread: 12}, {ID: "!garden:weft.local", Name: "The garden", Topic: "Gardening chat", Encrypted: true}, {ID: "!alex:weft.local", Name: "Alex", Encrypted: true}}
+	rooms := []store.Room{{ID: "!studio:weft.local", Name: "The studio", Topic: "Work in progress and general chat", Encrypted: true, Unread: 3}, {ID: "!matrix:weft.local", Name: "Matrix development", Topic: "Matrix client development", Unread: 12}, {ID: "!garden:weft.local", Name: "The garden", Topic: "Gardening chat", Avatar: demoAvatar, Encrypted: true}, {ID: "!alex:weft.local", Name: "Alex", Encrypted: true}}
 	now := time.Now().Add(-45 * time.Minute)
 	for i, r := range rooms {
-		for field, value := range map[string]any{"name": r.Name, "topic": r.Topic, "membership": "join", "encrypted": r.Encrypted, "unread": r.Unread} {
+		for field, value := range map[string]any{"name": r.Name, "topic": r.Topic, "avatar": r.Avatar, "membership": "join", "encrypted": r.Encrypted, "unread": r.Unread} {
 			if e := db.RoomField(r.ID, field, value); e != nil {
 				return e
 			}

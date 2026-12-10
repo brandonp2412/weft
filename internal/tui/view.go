@@ -321,29 +321,28 @@ func (m Model) sidebar() string {
 	rows = append(rows, accentStyle.Bold(true).Render("  W E F T"), dimStyle.Render(clip("  Matrix", w-2)), "", dimStyle.Render(fit("  CONVERSATIONS", w-1)))
 	start, end := m.sidebarRoomRange()
 	for _, r := range m.rooms[start:end] {
-		icon := "  "
-		if r.Pinned {
-			icon = "📌"
-		}
-		if r.Membership == "invite" {
-			icon = "+ "
-		}
 		suffix := ""
+		if r.Membership == "invite" {
+			suffix = " +"
+		}
+		if r.Pinned {
+			suffix += " 📌"
+		}
 		if r.Unread > 0 {
-			suffix = fmt.Sprintf(" %d", r.Unread)
+			suffix += fmt.Sprintf(" %d", r.Unread)
 		}
-		if r.ID == m.current && icon == "  " {
-			icon = "› "
-		}
-		text := " " + icon + " " + oneLine(r.Title())
-		text = fit(text, w-2-ansi.StringWidth(suffix)) + suffix
 		s := lipgloss.NewStyle().Foreground(ink)
+		background := panel
 		if r.ID == m.current {
 			s = s.Foreground(teal).Background(line).Bold(true)
+			background = line
 		} else if r.Unread > 0 {
 			s = s.Foreground(ink).Bold(true)
 		}
-		rows = append(rows, s.Render(fit(text, w-1)))
+		// One space, the avatar, then the title and its markers.
+		body := w - 2 - 1 - avatarColumns
+		text := fit(" "+oneLine(r.Title()), body-ansi.StringWidth(suffix)) + suffix
+		rows = append(rows, s.Render(" ")+m.avatarCell(r, background)+s.Render(fit(text, body)))
 	}
 	for len(rows) < m.height-2 {
 		rows = append(rows, "")
@@ -489,6 +488,7 @@ func (m Model) View() tea.View {
 	} else {
 		var main string
 		main, images = m.mainView()
+		images = append(m.sidebarAvatars(), images...)
 		content = lipgloss.JoinHorizontal(lipgloss.Top, m.sidebar(), main)
 	}
 	v := tea.NewView(content)

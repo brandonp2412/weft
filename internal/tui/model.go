@@ -75,6 +75,8 @@ type Model struct {
 	fullscreenImage       *image.NRGBA
 	fullscreenID          string
 	previewing            string
+	avatars               map[string]*image.NRGBA
+	avatarLoading         string
 	previews              map[string]*image.NRGBA
 	previewOrder          []string
 	graphics              *sixelOutput
@@ -131,6 +133,7 @@ func NewWithSettings(ctx context.Context, b *matrix.Backend, db *store.Store, de
 	if demo {
 		m.connection = "Offline demo"
 		m.previews = map[string]*image.NRGBA{demoImageID: decodePreview(demoImage)}
+		m.avatars = map[string]*image.NRGBA{demoAvatar: decodeAvatar(demoImage)}
 	}
 	m.reload()
 	m.queuedTimerAt = m.nextQueuedAt
@@ -487,21 +490,22 @@ func queuedIndicatorTimer(deadline time.Time) tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	updated, cmd := m.update(msg)
 	next := updated.(Model)
-	var queued, preview tea.Cmd
+	var queued, preview, avatar tea.Cmd
 	if !next.nextQueuedAt.Equal(next.queuedTimerAt) {
 		next.queuedTimerAt = next.nextQueuedAt
 		queued = queuedIndicatorTimer(next.queuedTimerAt)
 	}
 	if next.settings.ImagePreviews {
 		next.clampScroll()
+		avatar = next.nextAvatar()
 		if preview = next.nextImagePreview(); preview == nil {
 			preview = next.nextAttachPreview()
 		}
 	}
-	if queued == nil && preview == nil {
+	if queued == nil && preview == nil && avatar == nil {
 		return next, cmd
 	}
-	return next, tea.Batch(cmd, queued, preview)
+	return next, tea.Batch(cmd, queued, preview, avatar)
 }
 
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -631,6 +635,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.image != nil && m.fullscreenImage != nil && v.eventID == m.fullscreenID {
 			m.fullscreenImage = v.image
 		}
+		return m, nil
+	case avatarMsg:
+		m.receiveAvatar(v)
 		return m, nil
 	case imagePreviewMsg:
 		if v.attachment != nil {

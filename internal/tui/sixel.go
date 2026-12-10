@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"image/color"
 	"os"
 	"regexp"
 	"slices"
@@ -33,6 +34,9 @@ type sixelTile struct {
 	width, height         int
 	cellWidth, cellHeight int
 	topPadding            int
+	// background fills the padding and any transparency; the zero value uses
+	// the preview background.
+	background color.NRGBA
 }
 
 func (tile sixelTile) rows() int {
@@ -91,13 +95,13 @@ func (o *sixelOutput) frameTitle(content string, images []sixelPlacement) string
 	if len(o.pending) == 0 && len(images) == 0 {
 		return "weft"
 	}
-	under := coveredRows(content, images)
-	if last := len(o.pending) - 1; last < 0 || o.pending[last].under != under || !slices.Equal(o.pending[last].images, images) {
+	under, wiped := coveredRows(content, images), wipedRows(content, images)
+	if last := len(o.pending) - 1; last < 0 || o.pending[last].under != under || !slices.Equal(o.pending[last].images, images) || !slices.Equal(o.pending[last].wiped, wiped) {
 		o.frameID++
 		if len(o.pending) == 16 {
 			o.pending = slices.Delete(o.pending, 0, 1)
 		}
-		o.pending = append(o.pending, sixelFrame{o.frameID, images, under, wipedRows(content, images)})
+		o.pending = append(o.pending, sixelFrame{o.frameID, images, under, wiped})
 	}
 	return graphicsTitle + strconv.FormatUint(o.frameID, 10)
 }
@@ -110,7 +114,9 @@ func coveredRows(content string, images []sixelPlacement) string {
 	var under strings.Builder
 	for _, p := range images {
 		for y := p.y; y < min(p.y+p.rows, len(lines)); y++ {
-			under.WriteString(lines[y])
+			// Only the columns under the image matter; the rest of the line
+			// belongs to other panes that change on their own.
+			under.WriteString(ansi.Cut(lines[y], p.x, p.x+p.tile.columns()))
 			under.WriteByte('\n')
 		}
 	}
@@ -281,7 +287,11 @@ func sixelRaster(p sixelPlacement) *image.NRGBA {
 		draw.CatmullRom.Scale(scaled, scaled.Bounds(), tile.image, tile.image.Bounds(), draw.Src, nil)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, tile.width, height))
-	draw.Draw(img, img.Bounds(), image.NewUniform(previewBackground), image.Point{}, draw.Src)
+	fill := previewBackground
+	if tile.background.A != 0 {
+		fill = tile.background
+	}
+	draw.Draw(img, img.Bounds(), image.NewUniform(fill), image.Point{}, draw.Src)
 	offset := tile.topPadding - start
 	dst := img.Bounds().Intersect(image.Rect(0, offset, tile.width, offset+tile.height))
 	if !dst.Empty() {

@@ -20,6 +20,7 @@ type Room struct {
 	ID         string
 	Name       string
 	Topic      string
+	Avatar     string // mxc:// URI of the room avatar, if any
 	Membership string
 	Encrypted  bool
 	Pinned     bool
@@ -87,6 +88,14 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	var hasAvatar int
+	if err = db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('rooms') WHERE name='avatar'").Scan(&hasAvatar); err == nil && hasAvatar == 0 {
+		_, err = db.Exec("ALTER TABLE rooms ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err = os.Chmod(path, 0600); err != nil {
 		db.Close()
 		return nil, err
@@ -127,7 +136,7 @@ func (s *Store) EnsureRoom(roomID string) error {
 }
 func (s *Store) RoomField(roomID, field string, value any) error {
 	switch field {
-	case "name", "topic", "membership", "encrypted", "prev_batch", "exhausted", "unread":
+	case "name", "topic", "avatar", "membership", "encrypted", "prev_batch", "exhausted", "unread":
 	default:
 		return fmt.Errorf("invalid room field %s", field)
 	}
@@ -158,7 +167,7 @@ func (s *Store) SetRoomLowPriority(roomID string, lowPriority bool) error {
 }
 
 func (s *Store) Rooms() ([]Room, error) {
-	rows, e := s.DB.Query(`SELECT id,name,topic,membership,encrypted,unread,last_ts,prev_batch,exhausted,
+	rows, e := s.DB.Query(`SELECT id,name,topic,avatar,membership,encrypted,unread,last_ts,prev_batch,exhausted,
 		EXISTS(SELECT 1 FROM room_pins WHERE room_id=rooms.id) AS pinned
 		FROM rooms WHERE membership IN ('join','invite')
 		ORDER BY EXISTS(SELECT 1 FROM room_low_priority WHERE room_id=rooms.id),pinned DESC,last_ts DESC,name,id`)
@@ -169,7 +178,7 @@ func (s *Store) Rooms() ([]Room, error) {
 	var out []Room
 	for rows.Next() {
 		var r Room
-		if e = rows.Scan(&r.ID, &r.Name, &r.Topic, &r.Membership, &r.Encrypted, &r.Unread, &r.LastTS, &r.PrevBatch, &r.Exhausted, &r.Pinned); e != nil {
+		if e = rows.Scan(&r.ID, &r.Name, &r.Topic, &r.Avatar, &r.Membership, &r.Encrypted, &r.Unread, &r.LastTS, &r.PrevBatch, &r.Exhausted, &r.Pinned); e != nil {
 			return nil, e
 		}
 		out = append(out, r)
@@ -178,7 +187,7 @@ func (s *Store) Rooms() ([]Room, error) {
 }
 func (s *Store) Room(roomID string) (Room, error) {
 	var r Room
-	e := s.DB.QueryRow("SELECT id,name,topic,membership,encrypted,unread,last_ts,prev_batch,exhausted,EXISTS(SELECT 1 FROM room_pins WHERE room_id=rooms.id) FROM rooms WHERE id=?", roomID).Scan(&r.ID, &r.Name, &r.Topic, &r.Membership, &r.Encrypted, &r.Unread, &r.LastTS, &r.PrevBatch, &r.Exhausted, &r.Pinned)
+	e := s.DB.QueryRow("SELECT id,name,topic,avatar,membership,encrypted,unread,last_ts,prev_batch,exhausted,EXISTS(SELECT 1 FROM room_pins WHERE room_id=rooms.id) FROM rooms WHERE id=?", roomID).Scan(&r.ID, &r.Name, &r.Topic, &r.Avatar, &r.Membership, &r.Encrypted, &r.Unread, &r.LastTS, &r.PrevBatch, &r.Exhausted, &r.Pinned)
 	return r, e
 }
 func (s *Store) SetMember(roomID, user, name string) error {

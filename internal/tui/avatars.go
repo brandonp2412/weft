@@ -1,0 +1,142 @@
+package tui
+
+import (
+	"context"
+	"hash/fnv"
+	"image"
+	"image/color"
+	"strings"
+	"time"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"golang.org/x/image/draw"
+
+	"weft/internal/store"
+)
+
+// Avatars are two columns by one row, which is square on a typical cell
+// (about twice as tall as it is wide). With sixel they show the room picture;
+// everywhere else, and for rooms without a picture, they show a coloured
+// initial.
+const (
+	avatarColumns = 2
+	avatarSource  = 64 // stored size of the square picture
+	// sidebarTop is the first room row in the sidebar.
+	sidebarTop = 4
+)
+
+type avatarMsg struct {
+	url   string
+	image *image.NRGBA
+}
+
+var avatarPalette = []color.Color{
+	lipgloss.Color("#E0A458"), lipgloss.Color("#8FB996"), lipgloss.Color("#7FA7C9"), lipgloss.Color("#C98FB0"),
+	lipgloss.Color("#C9856B"), lipgloss.Color("#A79BD1"), lipgloss.Color("#78B7B2"), lipgloss.Color("#D1C27A"),
+}
+
+func avatarInitial(title string) string {
+	for _, r := range title {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return string(unicode.ToUpper(r))
+		}
+	}
+	return "#"
+}
+
+func avatarColor(roomID string) color.Color {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(roomID))
+	return avatarPalette[int(h.Sum32())%len(avatarPalette)]
+}
+
+// decodeAvatar crops the picture to a centred square.
+func decodeAvatar(data []byte) *image.NRGBA {
+	source := decodeImageFit(data, 256, 256)
+	if source == nil {
+		return nil
+	}
+	b := source.Bounds()
+	side := min(b.Dx(), b.Dy())
+	square := image.Rect(0, 0, side, side).Add(image.Pt(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2))
+	out := image.NewNRGBA(image.Rect(0, 0, min(side, avatarSource), min(side, avatarSource)))
+	draw.CatmullRom.Scale(out, out.Bounds(), source, square, draw.Src, nil)
+	return out
+}
+
+// nextAvatar fetches one missing avatar for a visible room at a time.
+func (m *Model) nextAvatar() tea.Cmd {
+	if !m.settings.ImagePreviews || !m.sixelSupported || m.backend == nil || m.avatarLoading != "" || m.sidebarWidth() == 0 {
+		return nil
+	}
+	start, end := m.sidebarRoomRange()
+	for _, r := range m.rooms[start:end] {
+		if r.Avatar == "" {
+			continue
+		}
+		if _, known := m.avatars[r.Avatar]; known {
+			continue
+		}
+		m.avatarLoading = r.Avatar
+		backend, ctx, url := m.backend, m.ctx, r.Avatar
+		return func() tea.Msg {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			data, err := backend.RoomAvatar(ctx, url)
+			if err != nil {
+				return avatarMsg{url: url}
+			}
+			return avatarMsg{url: url, image: decodeAvatar(data)}
+		}
+	}
+	return nil
+}
+
+func (m *Model) receiveAvatar(v avatarMsg) {
+	m.avatarLoading = ""
+	if m.avatars == nil {
+		m.avatars = make(map[string]*image.NRGBA)
+	}
+	m.avatars[v.url] = v.image // nil records a failure so it is not retried
+}
+
+func (m Model) avatarsDrawn() bool {
+	return m.graphics != nil && m.sixelSupported && m.cellWidth > 0 && m.cellHeight > 0
+}
+
+// avatarCell is the two-column text under (or instead of) an avatar picture.
+func (m Model) avatarCell(r store.Room, background color.Color) string {
+	if m.avatarsDrawn() && m.avatars[r.Avatar] != nil {
+		return lipgloss.NewStyle().Background(background).Render(strings.Repeat(" ", avatarColumns))
+	}
+	return lipgloss.NewStyle().Foreground(bg).Background(avatarColor(r.ID)).Bold(true).
+		Render(avatarInitial(oneLine(r.Title())) + " ")
+}
+
+// sidebarAvatars places the loaded room pictures over their sidebar rows.
+func (m Model) sidebarAvatars() []sixelPlacement {
+	if !m.avatarsDrawn() || m.sidebarWidth() == 0 {
+		return nil
+	}
+	side := min(avatarColumns*m.cellWidth, m.cellHeight)
+	var out []sixelPlacement
+	start, end := m.sidebarRoomRange()
+	for i, r := range m.rooms[start:end] {
+		img := m.avatars[r.Avatar]
+		if img == nil {
+			continue
+		}
+		background := panel
+		if r.ID == m.current {
+			background = line
+		}
+		tile := sixelTile{
+			image: img, width: side, height: side, cellWidth: m.cellWidth, cellHeight: m.cellHeight,
+			topPadding: (m.cellHeight - side) / 2, background: color.NRGBAModel.Convert(background).(color.NRGBA),
+		}
+		out = append(out, sixelPlacement{tile: tile, x: 1, y: sidebarTop + i, rows: 1})
+	}
+	return out
+}

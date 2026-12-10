@@ -313,6 +313,8 @@ func (b *Backend) handleEvent(ctx context.Context, evt *event.Event) {
 			b.record(b.Store.RoomField(evt.RoomID.String(), "name", evt.Content.AsRoomName().Name))
 		case event.StateTopic:
 			b.record(b.Store.RoomField(evt.RoomID.String(), "topic", evt.Content.AsTopic().Topic))
+		case event.StateRoomAvatar:
+			b.record(b.Store.RoomField(evt.RoomID.String(), "avatar", string(evt.Content.AsRoomAvatar().URL)))
 		case event.StateCanonicalAlias:
 			r, _ := b.Store.Room(evt.RoomID.String())
 			if r.Name == "" {

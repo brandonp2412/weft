@@ -137,3 +137,26 @@ func TestRelationsCannotCrossRooms(t *testing.T) {
 		t.Fatalf("cross-room event changed target: %+v", got)
 	}
 }
+
+func TestOpenAddsAvatarColumnToOlderDatabase(t *testing.T) {
+	dir := t.TempDir()
+	s, e := Open(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.DB.Exec("ALTER TABLE rooms DROP COLUMN avatar"); e != nil {
+		t.Fatal(e)
+	}
+	s.Close()
+	s, e = Open(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	if e = s.RoomField("!r:x", "avatar", "mxc://x/y"); e != nil {
+		t.Fatal(e)
+	}
+	if r, e := s.Room("!r:x"); e != nil || r.Avatar != "mxc://x/y" {
+		t.Fatalf("room = %+v, %v", r, e)
+	}
+}
