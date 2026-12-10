@@ -27,6 +27,12 @@ const (
 	sidebarTop = 4
 )
 
+// roomAvatarMsg reports the avatar URI found for a room, "" for none.
+type roomAvatarMsg struct {
+	room, url string
+	err       error
+}
+
 type avatarMsg struct {
 	url   string
 	image *image.NRGBA
@@ -74,7 +80,17 @@ func (m *Model) nextAvatar() tea.Cmd {
 	start, end := m.sidebarRoomRange()
 	for _, r := range m.rooms[start:end] {
 		if r.Avatar == "" {
-			continue
+			if m.avatarChecked[r.ID] || r.Membership == "invite" {
+				continue
+			}
+			m.avatarLoading = "room:" + r.ID
+			backend, ctx, room := m.backend, m.ctx, r.ID
+			return func() tea.Msg {
+				ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				defer cancel()
+				url, err := backend.FetchRoomAvatar(ctx, room)
+				return roomAvatarMsg{room: room, url: url, err: err}
+			}
 		}
 		if _, known := m.avatars[r.Avatar]; known {
 			continue
@@ -92,6 +108,20 @@ func (m *Model) nextAvatar() tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *Model) receiveRoomAvatar(v roomAvatarMsg) {
+	m.avatarLoading = ""
+	if m.avatarChecked == nil {
+		m.avatarChecked = make(map[string]bool)
+	}
+	// A failed lookup is retried once the avatar cache is rebuilt, not now.
+	m.avatarChecked[v.room] = true
+	for i := range m.rooms {
+		if m.rooms[i].ID == v.room {
+			m.rooms[i].Avatar = v.url
+		}
+	}
 }
 
 func (m *Model) receiveAvatar(v avatarMsg) {

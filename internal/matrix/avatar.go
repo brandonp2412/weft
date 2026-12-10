@@ -4,12 +4,35 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
+
+// FetchRoomAvatar looks up a room's avatar once and remembers it. Sync only
+// reports m.room.avatar when it changes, so rooms that were already synced
+// have to be asked. It returns "" for a room without an avatar.
+func (b *Backend) FetchRoomAvatar(ctx context.Context, roomID string) (string, error) {
+	var content event.RoomAvatarEventContent
+	err := b.Client.StateEvent(ctx, id.RoomID(roomID), event.StateRoomAvatar, "", &content)
+	if errors.Is(err, mautrix.MNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if content.URL != "" {
+		if err := b.Store.RoomField(roomID, "avatar", string(content.URL)); err != nil {
+			return "", err
+		}
+	}
+	return string(content.URL), nil
+}
 
 const avatarLimit = 2 << 20
 

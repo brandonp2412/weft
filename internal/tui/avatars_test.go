@@ -72,3 +72,13 @@ func TestCoveredRowsIgnoresOtherColumns(t *testing.T) {
 		t.Error("text under the image did not change the covered region")
 	}
 }
+
+func TestReceiveRoomAvatarSetsRoomAndMarksChecked(t *testing.T) {
+	m := demoModel(t)
+	room := m.rooms[0].ID
+	m.avatarLoading = "room:" + room
+	m.receiveRoomAvatar(roomAvatarMsg{room: room, url: "mxc://x/y"})
+	if m.rooms[0].Avatar != "mxc://x/y" || !m.avatarChecked[room] || m.avatarLoading != "" {
+		t.Errorf("room %+v checked=%v loading=%q", m.rooms[0], m.avatarChecked[room], m.avatarLoading)
+	}
+}

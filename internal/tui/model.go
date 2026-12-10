@@ -77,6 +77,7 @@ type Model struct {
 	previewing            string
 	avatars               map[string]*image.NRGBA
 	avatarLoading         string
+	avatarChecked         map[string]bool
 	previews              map[string]*image.NRGBA
 	previewOrder          []string
 	graphics              *sixelOutput
@@ -635,6 +636,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.image != nil && m.fullscreenImage != nil && v.eventID == m.fullscreenID {
 			m.fullscreenImage = v.image
 		}
+		return m, nil
+	case roomAvatarMsg:
+		m.receiveRoomAvatar(v)
 		return m, nil
 	case avatarMsg:
 		m.receiveAvatar(v)
