@@ -142,7 +142,22 @@ func (m Model) avatarCell(r store.Room, background color.Color) string {
 		return lipgloss.NewStyle().Background(background).Render(strings.Repeat(" ", avatarColumns))
 	}
 	return lipgloss.NewStyle().Foreground(bg).Background(avatarColor(r.ID)).Bold(true).
-		Render(avatarInitial(oneLine(r.Title())) + " ")
+		Render(fullWidth(avatarInitial(oneLine(r.Title()))))
+}
+
+// fullWidth maps an ASCII letter, digit or # to its two-column fullwidth form,
+// so the glyph sits in the middle of the avatar square instead of its left cell.
+func fullWidth(s string) string {
+	for _, r := range s {
+		if r > ' ' && r < 0x7f {
+			return string(r + 0xFEE0)
+		}
+		if lipgloss.Width(string(r)) == 2 {
+			return string(r)
+		}
+		return string(r) + " "
+	}
+	return strings.Repeat(" ", avatarColumns)
 }
 
 // sidebarAvatars places the loaded room pictures over their sidebar rows.

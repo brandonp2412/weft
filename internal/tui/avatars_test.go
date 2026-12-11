@@ -56,7 +56,7 @@ func TestSidebarWithoutSixelUsesInitials(t *testing.T) {
 	if len(m.sidebarAvatars()) != 0 {
 		t.Error("placements without sixel support")
 	}
-	if !strings.Contains(ansi.Strip(m.sidebar()), "T  The studio") {
+	if !strings.Contains(ansi.Strip(m.sidebar()), "Ｔ The studio") {
 		t.Errorf("missing initial block: %q", ansi.Strip(m.sidebar()))
 	}
 }
