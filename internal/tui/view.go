@@ -38,6 +38,9 @@ var (
 	strongPattern   = regexp.MustCompile(`\*\*([^*]+)\*\*|__([^_]+)__`)
 	emphasisPattern = regexp.MustCompile(`\*([^*]+)\*|_([^_]+)_`)
 	strikePattern   = regexp.MustCompile(`~~([^~]+)~~`)
+	// protectedPattern finds spans whose contents must not be parsed for
+	// emphasis: markdown links, bare URLs and inline code.
+	protectedPattern = regexp.MustCompile(linkPattern.String() + "|" + urlPattern.String() + "|" + codePattern.String())
 )
 
 func clip(s string, width int) string { return ansi.Truncate(s, max(0, width), "…") }
@@ -280,37 +283,67 @@ func wrapStyled(text string, width int) []string {
 }
 
 func formatInline(text string) string {
-	text = linkPattern.ReplaceAllStringFunc(text, func(match string) string {
-		parts := linkPattern.FindStringSubmatch(match)
-		return linkStyle.Render(parts[1])
-	})
-	text = urlPattern.ReplaceAllStringFunc(text, func(match string) string {
-		return linkStyle.Render(match)
-	})
-	text = codePattern.ReplaceAllStringFunc(text, func(match string) string {
-		parts := codePattern.FindStringSubmatch(match)
-		return codeStyle.Render(parts[1])
-	})
-	text = strongPattern.ReplaceAllStringFunc(text, func(match string) string {
-		parts := strongPattern.FindStringSubmatch(match)
-		content := parts[1]
-		if content == "" {
-			content = parts[2]
+	var b strings.Builder
+	last := 0
+	for _, loc := range protectedPattern.FindAllStringIndex(text, -1) {
+		match := text[loc[0]:loc[1]]
+		trailing := ""
+		if urlPattern.MatchString(match) && !strings.HasPrefix(match, "[") {
+			trimmed := strings.TrimRight(match, ".,!?;:'\"")
+			trailing, match = match[len(trimmed):], trimmed
 		}
-		return lipgloss.NewStyle().Foreground(ink).Bold(true).Render(content)
-	})
-	text = emphasisPattern.ReplaceAllStringFunc(text, func(match string) string {
-		parts := emphasisPattern.FindStringSubmatch(match)
-		content := parts[1]
-		if content == "" {
-			content = parts[2]
+		b.WriteString(formatEmphasis(text[last:loc[0]]))
+		switch {
+		case strings.HasPrefix(match, "["):
+			b.WriteString(linkStyle.Render(linkPattern.FindStringSubmatch(match)[1]))
+		case strings.HasPrefix(match, "`"):
+			b.WriteString(codeStyle.Render(match[1 : len(match)-1]))
+		default:
+			b.WriteString(linkStyle.Render(match))
 		}
-		return lipgloss.NewStyle().Foreground(ink).Italic(true).Render(content)
-	})
-	text = strikePattern.ReplaceAllStringFunc(text, func(match string) string {
+		b.WriteString(formatEmphasis(trailing))
+		last = loc[1]
+	}
+	b.WriteString(formatEmphasis(text[last:]))
+	return b.String()
+}
+
+// formatEmphasis styles bold, italic and strikethrough markers in plain text.
+// Underscore markers only count at word boundaries, so snake_case stays as is.
+func formatEmphasis(text string) string {
+	text = replaceMarked(text, strongPattern, lipgloss.NewStyle().Foreground(ink).Bold(true))
+	text = replaceMarked(text, emphasisPattern, lipgloss.NewStyle().Foreground(ink).Italic(true))
+	return strikePattern.ReplaceAllStringFunc(text, func(match string) string {
 		return lipgloss.NewStyle().Foreground(muted).Strikethrough(true).Render(strikePattern.FindStringSubmatch(match)[1])
 	})
-	return text
+}
+
+func replaceMarked(text string, pattern *regexp.Regexp, style lipgloss.Style) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range pattern.FindAllStringSubmatchIndex(text, -1) {
+		if text[loc[0]] == '_' && (isWordByteBefore(text, loc[0]) || isWordByteAt(text, loc[1])) {
+			continue
+		}
+		content := ""
+		for i := 2; i+1 < len(loc); i += 2 {
+			if loc[i] >= 0 {
+				content = text[loc[i]:loc[i+1]]
+				break
+			}
+		}
+		b.WriteString(text[last:loc[0]])
+		b.WriteString(style.Render(content))
+		last = loc[1]
+	}
+	b.WriteString(text[last:])
+	return b.String()
+}
+
+func isWordByteBefore(text string, i int) bool { return i > 0 && isWordByte(text[i-1]) }
+func isWordByteAt(text string, i int) bool     { return i < len(text) && isWordByte(text[i]) }
+func isWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
 }
 func (m Model) sidebar() string {
 	w := m.sidebarWidth()
