@@ -383,6 +383,24 @@ func (m Model) sidebar() string {
 	rows = append(rows, dimStyle.Render(clip("  "+oneLine(m.userID()), w-2)), dimStyle.Render("  Ctrl+K  Find room"))
 	return lipgloss.NewStyle().Width(w - 1).Height(m.height).Background(panel).BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(line).Render(strings.Join(rows, "\n"))
 }
+
+// unreadElsewhere is the small-screen count of unread messages outside the open
+// room, or empty when the sidebar already shows them or there are none.
+func (m Model) unreadElsewhere() string {
+	if m.sidebarWidth() != 0 {
+		return ""
+	}
+	total := 0
+	for _, r := range m.rooms {
+		if r.ID != m.current {
+			total += r.Unread
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" ● %d ", total)
+}
 func (m Model) mainView() (string, []sixelPlacement) {
 	w := m.mainWidth()
 	r := m.room()
@@ -401,7 +419,12 @@ func (m Model) mainView() (string, []sixelPlacement) {
 		indent = [2]string{" " + avatar[0], " " + avatar[1]}
 		textWidth = w - headerAvatarColumns - 1
 	}
-	header := lipgloss.NewStyle().Foreground(ink).Bold(true).Render(clip("  "+title, textWidth-2)) + dimStyle.Render(clip(badge, max(0, textWidth-ansi.StringWidth(title)-4)))
+	// With no sidebar, the top right says what is waiting in other rooms.
+	unread, titleWidth := m.unreadElsewhere(), textWidth
+	if unread != "" {
+		titleWidth -= ansi.StringWidth(unread)
+	}
+	header := lipgloss.NewStyle().Foreground(ink).Bold(true).Render(clip("  "+title, titleWidth-2)) + dimStyle.Render(clip(badge, max(0, titleWidth-ansi.StringWidth(title)-4)))
 	topic := oneLine(r.Topic)
 	if m.thread != "" {
 		topic = "Thread · Esc returns to the room"
@@ -409,7 +432,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	if topic == "" {
 		topic = r.ID
 	}
-	rows := []string{indent[0] + fit(header, textWidth), indent[1] + dimStyle.Render(fit("  "+clip(topic, textWidth-4), textWidth)), lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", w))}
+	rows := []string{indent[0] + fit(header, titleWidth) + accentStyle.Bold(true).Render(unread), indent[1] + dimStyle.Render(fit("  "+clip(topic, textWidth-4), textWidth)), lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", w))}
 	height := m.timelineHeight()
 	start, end := m.visibleTimeline()
 	timeline := m.rendered[start:end]

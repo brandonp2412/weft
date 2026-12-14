@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -121,5 +122,32 @@ func TestHeaderHasNoEncryptedNotice(t *testing.T) {
 	m := demoModel(t)
 	if content, _ := m.mainView(); strings.Contains(strings.Split(ansi.Strip(content), "\n")[0], "Encrypted") {
 		t.Error("header still says Encrypted")
+	}
+}
+
+func TestSmallScreenShowsUnreadElsewhereTopRight(t *testing.T) {
+	m := demoModel(t)
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	m = updated.(Model)
+	total := 0
+	for _, r := range m.rooms {
+		if r.ID != m.current {
+			total += r.Unread
+		}
+	}
+	first := func() string {
+		content, _ := m.mainView()
+		return strings.Split(ansi.Strip(content), "\n")[0]
+	}
+	want := fmt.Sprintf(" ● %d ", total)
+	if line := first(); total == 0 || !strings.HasSuffix(line, want) || ansi.StringWidth(line) != 60 {
+		t.Errorf("heading %q does not end with %q", line, want)
+	}
+
+	for i := range m.rooms {
+		m.rooms[i].Unread = 0
+	}
+	if line := first(); strings.Contains(line, "●") {
+		t.Errorf("indicator shown with nothing unread: %q", line)
 	}
 }
