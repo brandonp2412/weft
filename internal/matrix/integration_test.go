@@ -150,7 +150,7 @@ func TestMatrixLifecycle(t *testing.T) {
 	}
 	eventually(t, "reaction received", func() bool {
 		m, e := a.Store.Message(first.ID)
-		return e == nil && strings.Contains(m.Reactions, "🧶")
+		return e == nil && strings.Contains(m.Reactions.String(), "🧶")
 	})
 	t.Log("encrypted send, persistent outbox, replies, threads, edits and reactions passed")
 	file := filepath.Join(t.TempDir(), "test.txt")

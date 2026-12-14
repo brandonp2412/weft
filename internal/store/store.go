@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -51,11 +52,31 @@ type Message struct {
 	Encrypted  bool
 	Pending    bool
 	Error      string
-	Reactions  string
+	Reactions  Reactions
 	Raw        []byte
 	ImageInfo  *event.FileInfo
 	FileName   string
 }
+
+// Reaction is one emoji on a message and everyone who sent it.
+type Reaction struct {
+	Key     string
+	Senders []string
+}
+
+// Label is the reaction as shown under a message: the emoji and its count.
+func (r Reaction) Label() string { return fmt.Sprintf("%s %d", r.Key, len(r.Senders)) }
+
+type Reactions []Reaction
+
+func (rs Reactions) String() string {
+	labels := make([]string, len(rs))
+	for i, r := range rs {
+		labels[i] = r.Label()
+	}
+	return strings.Join(labels, "  ")
+}
+
 type Pending struct {
 	Txn, RoomID string
 	Content     event.MessageEventContent
@@ -348,21 +369,21 @@ func decorate(q messageQuerier, m Message) (Message, error) {
 	} else if e != sql.ErrNoRows {
 		return m, e
 	}
-	rows, e := q.Query(`SELECT body,COUNT(DISTINCT sender) FROM relations r WHERE target=? AND room_id=? AND kind='reaction' AND redacted=0 AND NOT EXISTS(SELECT 1 FROM relations d WHERE d.kind='redaction' AND d.target=r.id AND d.room_id=r.room_id) GROUP BY body ORDER BY body`, m.ID, m.RoomID)
+	rows, e := q.Query(`SELECT body,sender FROM relations r WHERE target=? AND room_id=? AND kind='reaction' AND redacted=0 AND NOT EXISTS(SELECT 1 FROM relations d WHERE d.kind='redaction' AND d.target=r.id AND d.room_id=r.room_id) GROUP BY body,sender ORDER BY body,MIN(ts),sender`, m.ID, m.RoomID)
 	if e != nil {
 		return m, e
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var key string
-		var count int
-		if e = rows.Scan(&key, &count); e != nil {
+		var key, sender string
+		if e = rows.Scan(&key, &sender); e != nil {
 			return m, e
 		}
-		if m.Reactions != "" {
-			m.Reactions += "  "
+		if n := len(m.Reactions); n == 0 || m.Reactions[n-1].Key != key {
+			m.Reactions = append(m.Reactions, Reaction{Key: key})
 		}
-		m.Reactions += fmt.Sprintf("%s %d", key, count)
+		last := &m.Reactions[len(m.Reactions)-1]
+		last.Senders = append(last.Senders, sender)
 	}
 	return m, rows.Err()
 }

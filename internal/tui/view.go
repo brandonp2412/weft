@@ -70,6 +70,7 @@ func (m *Model) renderTimelineAt(now time.Time) {
 	m.timelineTiles = nil
 	m.timelineImages = nil
 	m.timelineCopy = nil
+	m.timelineReactions = nil
 	m.spans = map[string][2]int{}
 	width := max(10, m.mainWidth()-6)
 	date := ""
@@ -214,8 +215,12 @@ func (m *Model) renderTimelineAt(now time.Time) {
 			}
 			m.rendered = append(m.rendered, lines...)
 		}
-		if msg.Reactions != "" {
-			m.rendered = append(m.rendered, accentStyle.Render(clip("    "+oneLine(msg.Reactions), width+4)))
+		if len(msg.Reactions) > 0 {
+			if m.timelineReactions == nil {
+				m.timelineReactions = make(map[int]string)
+			}
+			m.timelineReactions[len(m.rendered)] = msg.ID
+			m.rendered = append(m.rendered, m.reactionRow(msg, width+4))
 		}
 		if i+1 == len(m.messages) || !continuesMessageGroup(msg, m.messages[i+1], day) {
 			m.rendered = append(m.rendered, "")
@@ -558,7 +563,7 @@ func (m Model) View() tea.View {
 	}
 	v.BackgroundColor = bg
 	v.ForegroundColor = ink
-	v.MouseMode = tea.MouseModeCellMotion
+	v.MouseMode = tea.MouseModeAllMotion // hovering a reaction names who sent it
 	v.ReportFocus = true
 	return v
 }

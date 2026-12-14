@@ -28,7 +28,7 @@ func TestRelationsArriveBeforeMessages(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if got.Body != "second edit" || !got.Edited || got.Reactions != "👍 1" {
+	if got.Body != "second edit" || !got.Edited || got.Reactions.String() != "👍 1" {
 		t.Fatalf("bad projection: %+v", got)
 	}
 	if e = s.Redact("$edit2", "$redact-edit", "!room:x", "@alice:x", 60); e != nil {
@@ -42,7 +42,7 @@ func TestRelationsArriveBeforeMessages(t *testing.T) {
 		t.Fatal(e)
 	}
 	got, _ = s.Message(m.ID)
-	if got.Reactions != "" {
+	if len(got.Reactions) != 0 {
 		t.Fatal("redacted reaction still visible")
 	}
 	if e = s.Redact(m.ID, "$redact-original", "!room:x", "@alice:x", 80); e != nil {
@@ -133,7 +133,7 @@ func TestRelationsCannotCrossRooms(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if got.Body != "original" || got.Edited || got.Redacted || got.Reactions != "" {
+	if got.Body != "original" || got.Edited || got.Redacted || len(got.Reactions) != 0 {
 		t.Fatalf("cross-room event changed target: %+v", got)
 	}
 }

@@ -86,6 +86,8 @@ type Model struct {
 	timelineTiles         []timelineTile
 	timelineImages        []timelineImage
 	timelineCopy          map[int]string
+	timelineReactions     map[int]string // row to message ID
+	hover                 reactionHover
 	historyBusy           bool
 	limit                 int
 	scroll                int
@@ -969,6 +971,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.autoRead()
 		}
 		return m, nil
+	case tea.MouseMotionMsg:
+		m.hoverAt(v.X, v.Y)
+		return m, nil
 	case tea.MouseWheelMsg:
 		if m.fullscreenImage != nil {
 			return m, nil
@@ -991,6 +996,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.scroll -= m.settings.MouseScrollLines
 		}
 		m.clampScroll()
+		m.hoverAt(v.X, v.Y)
 		return m, nil
 	}
 	var cmd tea.Cmd
