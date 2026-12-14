@@ -394,10 +394,14 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	if r.Membership == "invite" {
 		badge = "  invitation · /join to accept"
 	}
-	header := lipgloss.NewStyle().Foreground(ink).Bold(true).Render(clip("  "+title, w-2)) + dimStyle.Render(clip(badge, max(0, w-ansi.StringWidth(title)-4)))
-	if r.Encrypted && r.Membership != "invite" && w-ansi.StringWidth(header) >= 13 {
-		header = fit(header, w-13) + dimStyle.Render("Encrypted  ")
+	// On small screens the open room's picture sits left of both heading rows.
+	avatar, images := m.headerAvatar()
+	indent, textWidth := [2]string{}, w
+	if avatar != nil {
+		indent = [2]string{" " + avatar[0], " " + avatar[1]}
+		textWidth = w - headerAvatarColumns - 1
 	}
+	header := lipgloss.NewStyle().Foreground(ink).Bold(true).Render(clip("  "+title, textWidth-2)) + dimStyle.Render(clip(badge, max(0, textWidth-ansi.StringWidth(title)-4)))
 	topic := oneLine(r.Topic)
 	if m.thread != "" {
 		topic = "Thread · Esc returns to the room"
@@ -405,11 +409,10 @@ func (m Model) mainView() (string, []sixelPlacement) {
 	if topic == "" {
 		topic = r.ID
 	}
-	rows := []string{fit(header, w), dimStyle.Render(fit("  "+clip(topic, w-4), w)), lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", w))}
+	rows := []string{indent[0] + fit(header, textWidth), indent[1] + dimStyle.Render(fit("  "+clip(topic, textWidth-4), textWidth)), lipgloss.NewStyle().Foreground(line).Render(strings.Repeat("─", w))}
 	height := m.timelineHeight()
 	start, end := m.visibleTimeline()
 	timeline := m.rendered[start:end]
-	var images []sixelPlacement
 	for _, positioned := range m.timelineTiles {
 		top := max(start, positioned.row)
 		bottom := min(end, positioned.row+positioned.tile.rows())

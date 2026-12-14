@@ -610,18 +610,14 @@ func (m Model) attachView() (string, []sixelPlacement) {
 	w, listWidth, listHeight := m.width, m.attachListWidth(), m.attachListHeight()
 	title := "  Attach a file"
 	room := s.room
-	privacy := ""
 	for _, r := range m.rooms {
 		if r.ID == s.room {
 			room = r.Title()
-			if r.Encrypted {
-				privacy = " · Encrypted"
-			}
 		}
 	}
-	destination := clip("to "+oneLine(room), max(0, w-ansi.StringWidth(title)-ansi.StringWidth(privacy)-4))
-	gap := max(1, w-ansi.StringWidth(title)-ansi.StringWidth(destination)-ansi.StringWidth(privacy)-2)
-	header := accentStyle.Bold(true).Render(title) + strings.Repeat(" ", gap) + bodyStyle.Render(destination) + dimStyle.Render(privacy)
+	destination := clip("to "+oneLine(room), max(0, w-ansi.StringWidth(title)-4))
+	gap := max(1, w-ansi.StringWidth(title)-ansi.StringWidth(destination)-2)
+	header := accentStyle.Bold(true).Render(title) + strings.Repeat(" ", gap) + bodyStyle.Render(destination)
 	folder := oneLine(shortenHome(s.dir))
 	if over := ansi.StringWidth(folder) - (w - 4); over > 0 {
 		folder = ansi.TruncateLeft(folder, over+1, "…")

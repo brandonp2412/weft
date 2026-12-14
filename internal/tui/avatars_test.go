@@ -28,6 +28,7 @@ func TestDecodeAvatarIsSquare(t *testing.T) {
 
 func sixelDemo(t *testing.T) Model {
 	m := demoModel(t)
+	m.settings.ImagePreviews = true
 	m.graphics = &sixelOutput{}
 	m.sixelSupported, m.cellWidth, m.cellHeight = true, 10, 20
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
@@ -37,10 +38,15 @@ func sixelDemo(t *testing.T) Model {
 func TestSidebarAvatarsAreSquareAndOnRoomRows(t *testing.T) {
 	m := sixelDemo(t)
 	placements := m.sidebarAvatars()
-	if len(placements) != 1 {
-		t.Fatalf("got %d placements, want 1 (only The garden has a picture)", len(placements))
+	if len(placements) != 4 {
+		t.Fatalf("got %d placements, want 4 (every room, placeholders included)", len(placements))
 	}
-	p := placements[0]
+	var p sixelPlacement
+	for _, c := range placements {
+		if strings.Contains(strings.Split(ansi.Strip(m.sidebar()), "\n")[c.y], "The garden") {
+			p = c
+		}
+	}
 	if p.tile.width != p.tile.height || p.tile.columns() != avatarColumns || p.rows != 1 || p.tile.rows() != 1 {
 		t.Errorf("tile %dx%d covers %d columns, %d rows", p.tile.width, p.tile.height, p.tile.columns(), p.tile.rows())
 	}
@@ -56,7 +62,7 @@ func TestSidebarWithoutSixelUsesInitials(t *testing.T) {
 	if len(m.sidebarAvatars()) != 0 {
 		t.Error("placements without sixel support")
 	}
-	if !strings.Contains(ansi.Strip(m.sidebar()), "Ｔ The studio") {
+	if !strings.Contains(ansi.Strip(m.sidebar()), "T  The studio") {
 		t.Errorf("missing initial block: %q", ansi.Strip(m.sidebar()))
 	}
 }
@@ -80,5 +86,40 @@ func TestReceiveRoomAvatarSetsRoomAndMarksChecked(t *testing.T) {
 	m.receiveRoomAvatar(roomAvatarMsg{room: room, url: "mxc://x/y"})
 	if m.rooms[0].Avatar != "mxc://x/y" || !m.avatarChecked[room] || m.avatarLoading != "" {
 		t.Errorf("room %+v checked=%v loading=%q", m.rooms[0], m.avatarChecked[room], m.avatarLoading)
+	}
+}
+
+func TestSmallScreenShowsRoomPictureTopLeft(t *testing.T) {
+	m := sixelDemo(t)
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	m = updated.(Model)
+	content, images := m.mainView()
+	if len(images) == 0 {
+		t.Fatal("no header picture")
+	}
+	p := images[0]
+	if p.x != 1 || p.y != 0 || p.rows != headerAvatarRows || p.tile.rows() != headerAvatarRows || p.tile.columns() != headerAvatarColumns {
+		t.Errorf("header picture at %d,%d covering %dx%d", p.x, p.y, p.tile.columns(), p.tile.rows())
+	}
+	lines := strings.Split(ansi.Strip(content), "\n")
+	if !strings.HasPrefix(lines[0], "       The studio") {
+		t.Errorf("heading does not clear the picture: %q", lines[0])
+	}
+
+	m.settings.ImagePreviews = false
+	m.renderTimeline()
+	content, images = m.mainView()
+	if len(images) != 0 {
+		t.Errorf("got %d pictures with images off", len(images))
+	}
+	if first := strings.Split(ansi.Strip(content), "\n")[0]; !strings.HasPrefix(first, "  T    The studio") {
+		t.Errorf("missing initial block with images off: %q", first)
+	}
+}
+
+func TestHeaderHasNoEncryptedNotice(t *testing.T) {
+	m := demoModel(t)
+	if content, _ := m.mainView(); strings.Contains(strings.Split(ansi.Strip(content), "\n")[0], "Encrypted") {
+		t.Error("header still says Encrypted")
 	}
 }

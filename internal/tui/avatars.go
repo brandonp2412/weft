@@ -6,12 +6,17 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 
 	"weft/internal/store"
 )
@@ -25,6 +30,9 @@ const (
 	avatarSource  = 64 // stored size of the square picture
 	// sidebarTop is the first room row in the sidebar.
 	sidebarTop = 4
+	// The small-screen header picture spans both heading rows, still square.
+	headerAvatarColumns = 4
+	headerAvatarRows    = 2
 )
 
 // roomAvatarMsg reports the avatar URI found for a room, "" for none.
@@ -74,11 +82,10 @@ func decodeAvatar(data []byte) *image.NRGBA {
 
 // nextAvatar fetches one missing avatar for a visible room at a time.
 func (m *Model) nextAvatar() tea.Cmd {
-	if !m.settings.ImagePreviews || !m.sixelSupported || m.backend == nil || m.avatarLoading != "" || m.sidebarWidth() == 0 {
+	if !m.settings.ImagePreviews || !m.sixelSupported || m.backend == nil || m.avatarLoading != "" {
 		return nil
 	}
-	start, end := m.sidebarRoomRange()
-	for _, r := range m.rooms[start:end] {
+	for _, r := range m.avatarRooms() {
 		if r.Avatar == "" {
 			if m.avatarChecked[r.ID] || r.Membership == "invite" {
 				continue
@@ -110,6 +117,19 @@ func (m *Model) nextAvatar() tea.Cmd {
 	return nil
 }
 
+// avatarRooms lists the rooms whose pictures are on screen: the sidebar rows,
+// or just the open room when the sidebar is hidden.
+func (m Model) avatarRooms() []store.Room {
+	if m.sidebarWidth() == 0 {
+		if m.current == "" {
+			return nil
+		}
+		return []store.Room{m.room()}
+	}
+	start, end := m.sidebarRoomRange()
+	return m.rooms[start:end]
+}
+
 func (m *Model) receiveRoomAvatar(v roomAvatarMsg) {
 	m.avatarLoading = ""
 	if m.avatarChecked == nil {
@@ -133,43 +153,64 @@ func (m *Model) receiveAvatar(v avatarMsg) {
 }
 
 func (m Model) avatarsDrawn() bool {
-	return m.graphics != nil && m.sixelSupported && m.cellWidth > 0 && m.cellHeight > 0
+	return m.settings.ImagePreviews && m.graphics != nil && m.sixelSupported && m.cellWidth > 0 && m.cellHeight > 0
+}
+
+// avatarPicture returns the picture to draw for a room, or nil to show its
+// coloured initial as text.
+func (m Model) avatarPicture(r store.Room) *image.NRGBA {
+	if !m.avatarsDrawn() {
+		return nil
+	}
+	if r.Avatar == "" {
+		return placeholderAvatar(r.ID, avatarInitial(oneLine(r.Title())))
+	}
+	return m.avatars[r.Avatar]
+}
+
+func (m Model) avatarTile(img *image.NRGBA, columns, rows int, background color.Color) sixelTile {
+	side := min(columns*m.cellWidth, rows*m.cellHeight)
+	return sixelTile{
+		image: img, width: side, height: side, cellWidth: m.cellWidth, cellHeight: m.cellHeight,
+		topPadding: (rows*m.cellHeight - side) / 2, background: color.NRGBAModel.Convert(background).(color.NRGBA),
+	}
 }
 
 // avatarCell is the two-column text under (or instead of) an avatar picture.
 func (m Model) avatarCell(r store.Room, background color.Color) string {
-	if m.avatarsDrawn() && m.avatars[r.Avatar] != nil {
+	if m.avatarPicture(r) != nil {
 		return lipgloss.NewStyle().Background(background).Render(strings.Repeat(" ", avatarColumns))
 	}
 	return lipgloss.NewStyle().Foreground(bg).Background(avatarColor(r.ID)).Bold(true).
-		Render(fullWidth(avatarInitial(oneLine(r.Title()))))
+		Render(avatarInitial(oneLine(r.Title())) + " ")
 }
 
-// fullWidth maps an ASCII letter, digit or # to its two-column fullwidth form,
-// so the glyph sits in the middle of the avatar square instead of its left cell.
-func fullWidth(s string) string {
-	for _, r := range s {
-		if r > ' ' && r < 0x7f {
-			return string(r + 0xFEE0)
-		}
-		if lipgloss.Width(string(r)) == 2 {
-			return string(r)
-		}
-		return string(r) + " "
+// headerAvatar is the text for each heading row of the open room's picture on
+// small screens, where no sidebar shows it, and the picture's placement.
+func (m Model) headerAvatar() ([]string, []sixelPlacement) {
+	r := m.room()
+	if m.sidebarWidth() != 0 || r.ID == "" {
+		return nil, nil
 	}
-	return strings.Repeat(" ", avatarColumns)
+	if img := m.avatarPicture(r); img != nil {
+		blank := strings.Repeat(" ", headerAvatarColumns)
+		tile := m.avatarTile(img, headerAvatarColumns, headerAvatarRows, bg)
+		return []string{blank, blank}, []sixelPlacement{{tile: tile, x: 1, y: 0, rows: headerAvatarRows}}
+	}
+	block := lipgloss.NewStyle().Foreground(bg).Background(avatarColor(r.ID)).Bold(true)
+	initial := avatarInitial(oneLine(r.Title()))
+	return []string{block.Render(fit(" "+initial, headerAvatarColumns)), block.Render(strings.Repeat(" ", headerAvatarColumns))}, nil
 }
 
 // sidebarAvatars places the loaded room pictures over their sidebar rows.
 func (m Model) sidebarAvatars() []sixelPlacement {
-	if !m.avatarsDrawn() || m.sidebarWidth() == 0 {
+	if m.sidebarWidth() == 0 {
 		return nil
 	}
-	side := min(avatarColumns*m.cellWidth, m.cellHeight)
 	var out []sixelPlacement
 	start, end := m.sidebarRoomRange()
 	for i, r := range m.rooms[start:end] {
-		img := m.avatars[r.Avatar]
+		img := m.avatarPicture(r)
 		if img == nil {
 			continue
 		}
@@ -177,11 +218,47 @@ func (m Model) sidebarAvatars() []sixelPlacement {
 		if r.ID == m.current {
 			background = line
 		}
-		tile := sixelTile{
-			image: img, width: side, height: side, cellWidth: m.cellWidth, cellHeight: m.cellHeight,
-			topPadding: (m.cellHeight - side) / 2, background: color.NRGBAModel.Convert(background).(color.NRGBA),
-		}
+		tile := m.avatarTile(img, avatarColumns, 1, background)
 		out = append(out, sixelPlacement{tile: tile, x: 1, y: sidebarTop + i, rows: 1})
 	}
 	return out
+}
+
+var (
+	placeholders    sync.Map // roomID+initial -> *image.NRGBA
+	placeholderFont *opentype.Font
+	placeholderOnce sync.Once
+)
+
+// placeholderAvatar draws a coloured square with the room's initial centred
+// in it. Text cells can't centre a letter in two columns, a picture can.
+func placeholderAvatar(roomID, initial string) *image.NRGBA {
+	key := roomID + "\x00" + initial
+	if v, ok := placeholders.Load(key); ok {
+		return v.(*image.NRGBA)
+	}
+	placeholderOnce.Do(func() { placeholderFont, _ = opentype.Parse(gobold.TTF) })
+	if placeholderFont == nil {
+		return nil
+	}
+	const size = avatarSource
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	fill := color.NRGBAModel.Convert(avatarColor(roomID)).(color.NRGBA)
+	draw.Draw(img, img.Bounds(), image.NewUniform(fill), image.Point{}, draw.Src)
+	face, err := opentype.NewFace(placeholderFont, &opentype.FaceOptions{Size: size * 0.6, DPI: 72, Hinting: font.HintingNone})
+	if err != nil {
+		return nil
+	}
+	defer face.Close()
+	d := &font.Drawer{Dst: img, Src: image.NewUniform(color.NRGBAModel.Convert(bg)), Face: face}
+	bounds, _ := d.BoundString(initial)
+	w := (bounds.Max.X - bounds.Min.X).Round()
+	h := (bounds.Max.Y - bounds.Min.Y).Round()
+	d.Dot = fixed.Point26_6{
+		X: fixed.I((size-w)/2) - bounds.Min.X,
+		Y: fixed.I((size-h)/2) - bounds.Min.Y,
+	}
+	d.DrawString(initial)
+	placeholders.Store(key, img)
+	return img
 }

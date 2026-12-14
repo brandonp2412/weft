@@ -242,7 +242,10 @@ image previews in the timeline and for staged attachments. Weft fetches
 the original as messages come into view, falling back to the attached thumbnail
 when the original cannot be previewed. Previews are kept in memory.
 Sixel-capable terminals such as Foot draw previews as images. Other terminals
-use colored characters. PNG, JPEG, and GIF thumbnails are supported up to
+use colored characters. With sixel, room pictures show beside each room in the
+sidebar, or at the top left of the chat when the terminal is too narrow for the
+sidebar. `image_previews = false` (the default) turns all images off and leaves
+colored initials in place of room pictures. PNG, JPEG, and GIF thumbnails are supported up to
 8 MiB and 16 megapixels.
 
 Attachments are handled in memory and limited to 64 MiB. Your server may have a smaller limit.
