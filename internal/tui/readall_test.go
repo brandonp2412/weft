@@ -124,3 +124,22 @@ func TestReadAllDemo(t *testing.T) {
 		t.Fatal(m.status)
 	}
 }
+
+func TestSeeingARoomClearsItsBadgeBeforeTheServerAnswers(t *testing.T) {
+	m := demoModel(t)
+	m.demo = false
+	m.backend = &matrix.Backend{Client: &mautrix.Client{UserID: "@you:weft.local"}}
+	m.switchRoom("!studio:weft.local")
+	for i := range m.rooms {
+		if m.rooms[i].ID == m.current {
+			m.rooms[i].Unread = 3
+		}
+	}
+
+	if cmd := m.autoRead(); cmd == nil {
+		t.Fatal("expected a read receipt to be scheduled")
+	}
+	if got := m.room().Unread; got != 0 {
+		t.Fatalf("unread = %d before the server answered", got)
+	}
+}

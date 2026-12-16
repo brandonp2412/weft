@@ -493,6 +493,14 @@ func queuedIndicatorTimer(deadline time.Time) tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	updated, cmd := m.update(msg)
 	next := updated.(Model)
+	// Read a chat as soon as it comes into view: opened, uncovered by closing
+	// an overlay, scrolled back to the end, or retried after a failed receipt.
+	_, retry := msg.(readRetryMsg)
+	if retry || next.current != m.current || (m.mode != "" && next.mode == "") || (m.scroll > 0 && next.scroll == 0) {
+		if read := next.autoRead(); read != nil {
+			cmd = tea.Batch(cmd, read)
+		}
+	}
 	var queued, preview, avatar tea.Cmd
 	if !next.nextQueuedAt.Equal(next.queuedTimerAt) {
 		next.queuedTimerAt = next.nextQueuedAt
@@ -521,6 +529,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.reload()
 		}
 		return m, nil
+	case readRetryMsg:
+		return m, nil // Update sends the receipt again.
 	case tea.FocusMsg:
 		m.focused = true
 		return m, m.autoRead()
@@ -579,10 +589,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.waitVerification()
 	case readResultMsg:
-		if v.err != nil {
-			delete(m.lastRead, v.room)
+		if v.err == nil {
+			return m, nil
 		}
-		return m, nil
+		delete(m.lastRead, v.room)
+		return m, tea.Tick(readRetryDelay, func(time.Time) tea.Msg { return readRetryMsg{} })
 	case attachmentResultMsg:
 		if v.result.err == nil && m.attachment == v.attachment {
 			m.attachment = nil
@@ -1205,6 +1216,10 @@ func clean(s string) string {
 func oneLine(s string) string  { return strings.ReplaceAll(clean(s), "\n", " ") }
 func (m Model) String() string { return fmt.Sprintf("weft %s", m.current) }
 
+const readRetryDelay = 5 * time.Second
+
+type readRetryMsg struct{}
+
 type readResultMsg struct {
 	room string
 	err  error
@@ -1221,7 +1236,12 @@ func (m *Model) autoRead() tea.Cmd {
 			break
 		}
 	}
-	if target == "" || m.lastRead[m.current] == target {
+	if target == "" {
+		return nil
+	}
+	// Seeing the chat reads it: clear the badge now, tell the server after.
+	m.clearUnread()
+	if m.lastRead[m.current] == target {
 		return nil
 	}
 	room := m.current
@@ -1230,5 +1250,16 @@ func (m *Model) autoRead() tea.Cmd {
 		ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
 		defer cancel()
 		return readResultMsg{room: room, err: m.backend.MarkRead(ctx, room, target)}
+	}
+}
+
+func (m *Model) clearUnread() {
+	for i, r := range m.rooms {
+		if r.ID == m.current && r.Unread > 0 {
+			m.rooms[i].Unread = 0
+			if err := m.db.RoomField(r.ID, "unread", 0); err != nil {
+				m.fail(err)
+			}
+		}
 	}
 }
