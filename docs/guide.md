@@ -172,7 +172,7 @@ as low priority are silent.
 | F1 | Open the command guide |
 | Ctrl+C / Ctrl+Q | Quit |
 
-Use the mouse wheel to scroll. Point at a reaction to see who sent it. In narrow terminals, the sidebar hides and you can still use the room picker. Weft keeps a separate draft for each room until you quit.
+Use the mouse wheel to scroll. Drag across message text and release to copy it to the clipboard. Point at a reaction to see who sent it. In narrow terminals, the sidebar hides and you can still use the room picker. Weft keeps a separate draft for each room until you quit.
 
 With automatic read receipts enabled, weft marks a visible conversation read when the terminal has focus and you are at the bottom of the timeline. Use `/read` to mark it read yourself.
 
