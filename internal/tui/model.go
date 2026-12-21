@@ -681,24 +681,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.receiveAvatar(v)
 		return m, nil
 	case imagePreviewMsg:
-		if v.attachment != nil {
-			if v.attachment == m.attachment {
-				m.attachmentPreview = v.image
-			}
-			return m, nil
-		}
-		m.previewing = ""
-		if m.previews == nil {
-			m.previews = make(map[string]*image.NRGBA)
-		}
-		if len(m.previewOrder) == previewCacheSize {
-			delete(m.previews, m.previewOrder[0])
-			m.previewOrder = m.previewOrder[1:]
-		}
-		m.previews[v.eventID] = v.image
-		m.previewOrder = append(m.previewOrder, v.eventID)
-		m.renderTimelineAtAnchor()
-		return m, nil
+		return m.updateImagePreview(v)
 	case copyMessageResult:
 		if v.err != nil {
 			m.fail(v.err)
@@ -707,307 +690,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case clipboardResult:
-		if v.request != m.clipboardRequest {
-			return m, nil
-		}
-		if v.err != nil {
-			m.fail(v.err)
-			return m, nil
-		}
-		if v.image != nil {
-			if m.mode == modeNone {
-				m.attachment = v.image
-				m.attachmentPreview = nil
-				m.status = ""
-				m.statusError = false
-				cmd := m.previewAttachment()
-				return m, cmd
-			}
-			return m, nil
-		}
-		if v.text != "" {
-			return m.update(tea.PasteMsg{Content: v.text})
-		}
-		return m, nil
+		return m.updateClipboard(v)
 	case tea.PasteMsg:
-		if !isTextPaste(v.Content) {
-			m.status = "Binary paste ignored. Use Ctrl+V to attach an image or drop a local file."
-			m.statusError = true
-			return m, nil
+		if mdl, cmd, handled := m.updatePaste(v); handled {
+			return mdl, cmd
 		}
-		if m.mode == modeAttach {
-			return m.pasteAttach(v)
-		}
-		if m.mode == modeNone {
-			if path, ok := droppedFile(v.Content); ok {
-				m.clipboardRequest++
-				if m.input.Value() != "" || m.settings.ImagePreviews {
-					m.attachment = &stagedAttachment{path: path}
-					m.attachmentPreview = nil
-					m.status = ""
-					m.statusError = false
-					cmd := m.previewAttachment()
-					return m, cmd
-				} else {
-					m.attachment = nil
-					m.attachmentPreview = nil
-					m.input.SetValue("/upload " + path)
-					m.input.Focus()
-					m.input.CursorEnd()
-					m.status = "Attachment ready — press Enter to upload"
-					if m.settings.KeyboardMode == "vi" {
-						m.viInsert = true
-					}
-				}
-				m.statusError = false
-				return m, nil
-			}
-		}
+		// Unhandled pastes fall through to the prompt/composer forwarding below.
 	case tea.KeyPressMsg:
-		key := v.String()
-		if key == "ctrl+c" {
-			return m, tea.Quit
+		if mdl, cmd, handled := m.updateKeys(v); handled {
+			return mdl, cmd
 		}
-		if m.fullscreenImage != nil {
-			if key == "esc" {
-				m.fullscreenImage = nil
-			}
-			return m, nil
-		}
-		if key == "ctrl+v" {
-			switch m.mode {
-			case modeNone, modeAttach, modeRooms, modeSearch, modeRecover, modeRecoverPassphrase, modeSetupKeys:
-				cmd := m.pasteClipboard()
-				return m, cmd
-			}
-		}
-		if m.mode != modeNone {
-			return m.updateModal(v)
-		}
-		switch key {
-		case "esc":
-			m.clipboardRequest++
-			if m.attachment != nil {
-				m.attachment = nil
-				m.attachmentPreview = nil
-				m.status = "Attachment discarded"
-				m.statusError = false
-				return m, nil
-			}
-		case "enter":
-			if attachment := m.attachment; attachment != nil {
-				room := m.current
-				draft := m.input.Value()
-				caption := strings.TrimSpace(draft)
-				cmd := m.run("Attachment queued", func(ctx context.Context) error {
-					if attachment.path != "" {
-						return m.backend.UploadWithCaption(ctx, room, attachment.path, caption)
-					}
-					return m.backend.UploadBytesWithCaption(ctx, room, attachment.name, attachment.mimeType, slices.Clone(attachment.data), caption)
-				})
-				if cmd == nil {
-					return m, nil
-				}
-				return m, func() tea.Msg {
-					return attachmentResultMsg{result: cmd().(resultMsg), attachment: attachment, draft: draft}
-				}
-			}
-		}
-
-		// Command completion takes precedence over room navigation.
-		matches := m.completions()
-		if key == "shift+tab" || (key == "tab" && (len(matches) == 0 || (m.settings.KeyboardMode == "vi" && !m.viInsert))) {
-			delta := 1
-			if key == "shift+tab" {
-				delta = -1
-			}
-			if m.tabRoom(delta) {
-				return m, m.autoRead()
-			}
-			return m, nil
-		}
-
-		if m.settings.KeyboardMode == "vi" {
-			if key == "esc" && m.viInsert {
-				m.viInsert = false
-				m.viPending = ""
-				m.viCount = 0
-				if m.input.Value() == "" {
-					m.input.Blur()
-				} else {
-					m.input.Focus()
-					m.viMove("h", 1)
-				}
-				return m, nil
-			}
-			if !m.viInsert {
-				if cmd, handled := m.updateVi(key); handled {
-					return m, cmd
-				}
-				if len(v.Text) > 0 || key == "enter" || key == "tab" {
-					return m, nil
-				}
-			}
-		}
-		if len(matches) > 0 {
-			switch key {
-			case "up", "down":
-				delta := 1
-				if key == "up" {
-					delta = -1
-				}
-				m.completionIndex = (m.completionIndex + delta + len(matches)) % len(matches)
-				return m, nil
-			case "tab", "enter":
-				if key == "enter" && strings.HasPrefix(m.input.Value(), "/download ") {
-					break
-				}
-				m.input.SetValue(matches[m.completionIndex%len(matches)].value)
-				m.input.CursorEnd()
-				m.completionIndex = 0
-				return m, nil
-			case "esc":
-				m.completionDismissed = m.input.Value()
-				return m, nil
-			}
-		}
-		switch key {
-		case "ctrl+q":
-			return m, tea.Quit
-		case "ctrl+k":
-			m.openPrompt(modeRooms)
-			return m, textinput.Blink
-		case "alt+up", "ctrl+p":
-			m.nextRoom(-1)
-			return m, m.autoRead()
-		case "alt+down", "ctrl+n":
-			m.nextRoom(1)
-			return m, m.autoRead()
-		case "ctrl+up":
-			m.selectMessage(-1)
-			return m, nil
-		case "ctrl+down":
-			m.selectMessage(1)
-			return m, nil
-		case "pgup":
-			m.scroll += max(1, m.timelineHeight()-2)
-			m.clampScroll()
-			if m.scroll >= max(0, len(m.rendered)-m.timelineHeight()-5) {
-				cmd := m.history()
-				return m, cmd
-			}
-			return m, nil
-		case "pgdown":
-			m.scroll -= max(1, m.timelineHeight()-2)
-			m.clampScroll()
-			return m, nil
-		case "ctrl+end":
-			m.scroll = 0
-			m.selected = ""
-			m.renderTimeline()
-			return m, nil
-		case "esc":
-			m.reply = ""
-			m.edit = ""
-			m.selected = ""
-			if m.thread != "" {
-				m.thread = ""
-				m.reload()
-			} else {
-				m.renderTimeline()
-			}
-			return m, nil
-		case "f1":
-			m.clipboardRequest++
-			m.mode = modeHelp
-			m.input.Blur()
-			return m, nil
-		case "alt+enter", "shift+enter":
-			m.input.InsertRune('\n')
-			return m, nil
-		case "enter":
-			line := strings.TrimSpace(m.input.Value())
-			if line == "" {
-				return m, nil
-			}
-			// Some terminals deliver drops as ordinary key events instead of
-			// bracketed paste. Recognize their paths when the user presses Enter.
-			if path, ok := droppedFile(line); ok && m.edit == "" {
-				if !m.busy {
-					m.input.Reset()
-				}
-				room := m.current
-				return m, m.run("Attachment queued", func(ctx context.Context) error { return m.backend.Upload(ctx, room, path) })
-			}
-			m.input.Reset()
-			if strings.HasPrefix(line, "/") && !strings.HasPrefix(line, "//") {
-				cmd := m.command(line)
-				return m, cmd
-			}
-			if strings.HasPrefix(line, "//") {
-				line = line[1:]
-			}
-			if m.demo {
-				m.status = "Offline demo: sign in to send real messages"
-				return m, nil
-			}
-			if e := m.backend.Text(m.current, line, false, m.reply, m.thread, m.edit); e != nil {
-				m.fail(e)
-				m.input.SetValue(line)
-			} else {
-				m.reply = ""
-				m.edit = ""
-				m.scroll = 0
-				m.reload()
-			}
-			return m, nil
-		}
-		if m.settings.TypingNotifications && !m.demo && m.current != "" && time.Since(m.lastTyping) > 5*time.Second && len(v.Text) > 0 {
-			m.lastTyping = time.Now()
-			room := m.current
-			go func() {
-				ctx, cancel := context.WithTimeout(m.ctx, 3*time.Second)
-				defer cancel()
-				_, _ = m.backend.Client.UserTyping(ctx, idRoom(room), true, 7*time.Second)
-			}()
-		}
+		// Unhandled keys fall through to the prompt/composer forwarding below.
 	case tea.MouseClickMsg:
-		m.selection = nil
-		if m.fullscreenImage != nil {
-			if v.Button == tea.MouseLeft {
-				m.fullscreenImage = nil
-			}
-			return m, nil
-		}
-		if m.mode == modeAttach && v.Button == tea.MouseLeft && m.width >= 36 && m.height >= 14 {
-			return m.clickAttach(v.X, v.Y)
-		}
-		if v.Button != tea.MouseLeft || m.mode != modeNone || m.width < 36 || m.height < 14 {
-			return m, nil
-		}
-		m.pressSelection(v.X, v.Y)
-		start, end := m.visibleTimeline()
-		row := start + v.Y - timelineTop
-		column := v.X - m.sidebarWidth()
-		if image, eventID := m.previewAt(column, v.Y, start, end); image != nil {
-			m.fullscreenImage, m.fullscreenID = image, eventID
-			return m, m.loadFullscreenImage(eventID)
-		}
-		if row >= start && row < end && column >= copyMessageColumn && column < copyMessageColumn+len(copyMessageButton) {
-			if body, ok := m.timelineCopy[row]; ok {
-				return m, copyMessage(m.ctx, body)
-			}
-		}
-		if v.X < 0 || v.X >= m.sidebarWidth()-1 || v.Y < 4 {
-			return m, nil
-		}
-		roomStart, roomEnd := m.sidebarRoomRange()
-		index := roomStart + v.Y - 4
-		if index < roomEnd {
-			m.switchRoom(m.rooms[index].ID)
-			return m, m.autoRead()
-		}
-		return m, nil
+		return m.updateMouseClick(v)
 	case tea.MouseMotionMsg:
 		if m.dragSelection(v.X, v.Y) {
 			return m, nil
@@ -1032,29 +727,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.MouseWheelMsg:
-		if m.fullscreenImage != nil {
-			return m, nil
-		}
-		if m.mode == modeAttach {
-			if m.attach.chosen == "" {
-				switch v.String() {
-				case "wheelup":
-					m.moveAttach(-m.settings.MouseScrollLines)
-				case "wheeldown":
-					m.moveAttach(m.settings.MouseScrollLines)
-				}
-			}
-			return m, nil
-		}
-		switch v.String() {
-		case "wheelup":
-			m.scroll += m.settings.MouseScrollLines
-		case "wheeldown":
-			m.scroll -= m.settings.MouseScrollLines
-		}
-		m.clampScroll()
-		m.hoverAt(v.X, v.Y)
-		return m, nil
+		return m.updateMouseWheel(v)
 	}
 	var cmd tea.Cmd
 	if m.mode != modeNone {
@@ -1077,6 +750,154 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.completionDismissed = ""
 	}
 	return m, cmd
+}
+func (m Model) updatePaste(v tea.PasteMsg) (tea.Model, tea.Cmd, bool) {
+	if !isTextPaste(v.Content) {
+		m.status = "Binary paste ignored. Use Ctrl+V to attach an image or drop a local file."
+		m.statusError = true
+		return m, nil, true
+	}
+	if m.mode == modeAttach {
+		mdl, cmd := m.pasteAttach(v)
+		return mdl, cmd, true
+	}
+	if m.mode == modeNone {
+		if path, ok := droppedFile(v.Content); ok {
+			m.clipboardRequest++
+			if m.input.Value() != "" || m.settings.ImagePreviews {
+				m.attachment = &stagedAttachment{path: path}
+				m.attachmentPreview = nil
+				m.status = ""
+				m.statusError = false
+				cmd := m.previewAttachment()
+				return m, cmd, true
+			} else {
+				m.attachment = nil
+				m.attachmentPreview = nil
+				m.input.SetValue("/upload " + path)
+				m.input.Focus()
+				m.input.CursorEnd()
+				m.status = "Attachment ready — press Enter to upload"
+				if m.settings.KeyboardMode == "vi" {
+					m.viInsert = true
+				}
+			}
+			m.statusError = false
+			return m, nil, true
+		}
+	}
+	return m, nil, false
+}
+
+func (m Model) updateClipboard(v clipboardResult) (tea.Model, tea.Cmd) {
+	if v.request != m.clipboardRequest {
+		return m, nil
+	}
+	if v.err != nil {
+		m.fail(v.err)
+		return m, nil
+	}
+	if v.image != nil {
+		if m.mode == modeNone {
+			m.attachment = v.image
+			m.attachmentPreview = nil
+			m.status = ""
+			m.statusError = false
+			cmd := m.previewAttachment()
+			return m, cmd
+		}
+		return m, nil
+	}
+	if v.text != "" {
+		return m.update(tea.PasteMsg{Content: v.text})
+	}
+	return m, nil
+}
+
+func (m Model) updateImagePreview(v imagePreviewMsg) (tea.Model, tea.Cmd) {
+	if v.attachment != nil {
+		if v.attachment == m.attachment {
+			m.attachmentPreview = v.image
+		}
+		return m, nil
+	}
+	m.previewing = ""
+	if m.previews == nil {
+		m.previews = make(map[string]*image.NRGBA)
+	}
+	if len(m.previewOrder) == previewCacheSize {
+		delete(m.previews, m.previewOrder[0])
+		m.previewOrder = m.previewOrder[1:]
+	}
+	m.previews[v.eventID] = v.image
+	m.previewOrder = append(m.previewOrder, v.eventID)
+	m.renderTimelineAtAnchor()
+	return m, nil
+}
+
+func (m Model) updateMouseClick(v tea.MouseClickMsg) (tea.Model, tea.Cmd) {
+	m.selection = nil
+	if m.fullscreenImage != nil {
+		if v.Button == tea.MouseLeft {
+			m.fullscreenImage = nil
+		}
+		return m, nil
+	}
+	if m.mode == modeAttach && v.Button == tea.MouseLeft && m.width >= 36 && m.height >= 14 {
+		return m.clickAttach(v.X, v.Y)
+	}
+	if v.Button != tea.MouseLeft || m.mode != modeNone || m.width < 36 || m.height < 14 {
+		return m, nil
+	}
+	m.pressSelection(v.X, v.Y)
+	start, end := m.visibleTimeline()
+	row := start + v.Y - timelineTop
+	column := v.X - m.sidebarWidth()
+	if image, eventID := m.previewAt(column, v.Y, start, end); image != nil {
+		m.fullscreenImage, m.fullscreenID = image, eventID
+		return m, m.loadFullscreenImage(eventID)
+	}
+	if row >= start && row < end && column >= copyMessageColumn && column < copyMessageColumn+len(copyMessageButton) {
+		if body, ok := m.timelineCopy[row]; ok {
+			return m, copyMessage(m.ctx, body)
+		}
+	}
+	if v.X < 0 || v.X >= m.sidebarWidth()-1 || v.Y < 4 {
+		return m, nil
+	}
+	roomStart, roomEnd := m.sidebarRoomRange()
+	index := roomStart + v.Y - 4
+	if index < roomEnd {
+		m.switchRoom(m.rooms[index].ID)
+		return m, m.autoRead()
+	}
+	return m, nil
+}
+
+func (m Model) updateMouseWheel(v tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	if m.fullscreenImage != nil {
+		return m, nil
+	}
+	if m.mode == modeAttach {
+		if m.attach.chosen == "" {
+			switch v.String() {
+			case "wheelup":
+				m.moveAttach(-m.settings.MouseScrollLines)
+			case "wheeldown":
+				m.moveAttach(m.settings.MouseScrollLines)
+			}
+		}
+		return m, nil
+	}
+	switch v.String() {
+	case "wheelup":
+		m.scroll += m.settings.MouseScrollLines
+	case "wheeldown":
+		m.scroll -= m.settings.MouseScrollLines
+	}
+	m.clampScroll()
+	m.hoverAt(v.X, v.Y)
+	return m, nil
 }
 func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := v.String()
