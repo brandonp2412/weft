@@ -23,7 +23,7 @@ import (
 	"weft/internal/tui"
 )
 
-var version = "0.1.0"
+var version = "dev"
 
 func main() {
 	if e := run(); e != nil {

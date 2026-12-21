@@ -234,11 +234,10 @@ func (s *Store) SaveMessageEcho(m Message, unread bool, txn string) error {
 		return e
 	}
 	defer tx.Rollback()
-	res, e := tx.Exec(`INSERT INTO messages(id,room_id,sender,body,kind,ts,reply_to,thread_root,encrypted,raw) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=CASE WHEN messages.redacted THEN messages.body ELSE excluded.body END,kind=excluded.kind,reply_to=excluded.reply_to,thread_root=excluded.thread_root,encrypted=excluded.encrypted,raw=excluded.raw WHERE excluded.kind != 'encrypted' OR messages.kind = 'encrypted'`, m.ID, m.RoomID, m.Sender, m.Body, m.Kind, m.TS, m.ReplyTo, m.ThreadRoot, m.Encrypted, m.Raw)
+	_, e = tx.Exec(`INSERT INTO messages(id,room_id,sender,body,kind,ts,reply_to,thread_root,encrypted,raw) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=CASE WHEN messages.redacted THEN messages.body ELSE excluded.body END,kind=excluded.kind,reply_to=excluded.reply_to,thread_root=excluded.thread_root,encrypted=excluded.encrypted,raw=excluded.raw WHERE excluded.kind != 'encrypted' OR messages.kind = 'encrypted'`, m.ID, m.RoomID, m.Sender, m.Body, m.Kind, m.TS, m.ReplyTo, m.ThreadRoot, m.Encrypted, m.Raw)
 	if e != nil {
 		return e
 	}
-	_ = res
 
 	_, e = tx.Exec("INSERT INTO rooms(id,last_ts) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_ts=MAX(last_ts,excluded.last_ts)", m.RoomID, m.TS)
 	if e != nil {
@@ -250,7 +249,6 @@ func (s *Store) SaveMessageEcho(m Message, unread bool, txn string) error {
 		}
 	}
 	// Unread counts from /sync are authoritative; this flag is reserved for local backends.
-	_ = unread
 	return tx.Commit()
 }
 func (s *Store) Relation(eventID, room, target, sender, kind, body string, ts int64) error {

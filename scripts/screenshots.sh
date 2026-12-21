@@ -92,54 +92,6 @@ TZ=UTC LC_ALL=C.UTF-8 xvfb-run -a -s '-screen 0 1600x1000x24' bash -euo pipefail
     key ctrl+q
 ' preview "$work"
 
-# Check the theme colors and kitten photo before replacing the published PNGs.
-python3 - "$work" <<'PY'
-from collections import Counter
-import pathlib
-import subprocess
-import sys
-
-for name, colors in {
-    "kitten-preview": ("F0B76F", "B8CDE5", "23211E", "191816"),
-    "room-picker": ("F0B76F", "23211E"),
-}.items():
-    path = pathlib.Path(sys.argv[1]) / f"{name}.png"
-    with path.open("rb") as png:
-        # PNG IHDR color type 2 explicitly encodes RGB without alpha.
-        if png.read(26)[25] != 2:
-            sys.exit(f"{name}: expected an opaque RGB PNG")
-    rgb = subprocess.check_output([
-        "ffmpeg", "-v", "error", "-i", str(path),
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-threads", "1", "-",
-    ])
-    palette = Counter(zip(rgb[::3], rgb[1::3], rgb[2::3]))
-    for color in colors:
-        if tuple(bytes.fromhex(color)) not in palette:
-            sys.exit(f"{name}: missing expected color #{color}")
-    if name == "kitten-preview":
-        # The photo adds many shades that cover more pixels than antialiased text.
-        photo_colors = sum(30 <= count <= 1200 for count in palette.values())
-        blue_pixels = sum(count for (r, g, b), count in palette.items() if r < g < b and b - r > 20 and b > 80)
-        if photo_colors < 48 or blue_pixels < 15000:
-            sys.exit(f"{name}: kitten photo is missing from the capture")
-PY
-
-python3 - "$work" <<'PY'
-import hashlib, json, pathlib, struct, sys
-root = pathlib.Path(sys.argv[1])
-names = ("inbox", "keyboard-help", "message-selected", "room-filtered",
-         "garden-room", "search-prompt", "search-results", "account-details",
-         "pinned-room", "kitten-preview", "room-picker")
-shots = []
-seen = set()
-for name in names:
-    data = (root / (name + ".png")).read_bytes()
-    assert data.startswith(b"\x89PNG\r\n\x1a\n"), name
-    digest = hashlib.sha256(data).hexdigest()
-    assert digest not in seen, f"Duplicate capture: {name}"
-    seen.add(digest)
-    width, height = struct.unpack(">II", data[16:24])
-    shots.append(dict(name=name, file=name + ".png", width=width, height=height, sha256=digest))
-(root / "manifest.json").write_text(json.dumps(shots, indent=2) + "\n")
-PY
+# Check the theme colors and kitten photo, then write the capture manifest.
+go run ./scripts/screenshot_checks "$work"
 mv "$work/"*.png "$work/manifest.json" "$output/"

@@ -1,7 +1,8 @@
 GO ?= go
 GOFMT ?= gofmt
 PREFIX ?= $(HOME)/.local
-VERSION ?= 0.1.0
+GIT_VERSION := $(shell git describe --tags --always 2>/dev/null | sed 's/^v//')
+VERSION ?= $(if $(GIT_VERSION),$(GIT_VERSION),dev)
 TAGS := goolm
 DIST_NAME = weft-$(VERSION)-$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH)
 EXE = $(shell $(GO) env GOEXE)
@@ -21,9 +22,9 @@ test:
 lint:
 	$(GO) vet -tags $(TAGS) ./...
 fmt:
-	$(GOFMT) -w cmd internal
+	$(GOFMT) -w cmd internal scripts
 fmt-check:
-	@unformatted="$$($(GOFMT) -l cmd internal)" && \
+	@unformatted="$$($(GOFMT) -l cmd internal scripts)" && \
 		{ test -z "$$unformatted" || { printf 'Run make fmt to format:\n%s\n' "$$unformatted"; exit 1; }; }
 check: fmt-check lint test
 integration:

@@ -28,7 +28,7 @@ jobs:
       - name: Require handwritten release notes
         run: |
           version="$(scripts/next_version.sh)"
-          python3 scripts/release_notes.py "release-notes/$version.txt" "$RUNNER_TEMP/weft-release-notes.txt"
+          scripts/release_notes.sh "release-notes/$version.txt" "$RUNNER_TEMP/weft-release-notes.txt"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
