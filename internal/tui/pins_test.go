@@ -22,11 +22,11 @@ func TestPinCommands(t *testing.T) {
 	if !strings.Contains(m.sidebar(), "📌") {
 		t.Fatal("sidebar missing pin")
 	}
-	m.mode = "rooms"
+	m.mode = modeRooms
 	if !strings.Contains(m.modalView(), "📌") {
 		t.Fatal("room picker missing pin")
 	}
-	m.mode = ""
+	m.mode = modeNone
 	m.command("/unpin")
 	r, err := m.db.Room(room)
 	if err != nil || r.Pinned || m.statusError {

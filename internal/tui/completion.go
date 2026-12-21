@@ -9,7 +9,7 @@ var slashCommands = strings.Fields(`accept attach back cancel confirm create dev
 
 func (m Model) commandMatches() []string {
 	value := m.input.Value()
-	if m.mode != "" || value == m.completionDismissed || !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " \t\r\n") {
+	if m.mode != modeNone || value == m.completionDismissed || !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " \t\r\n") {
 		return nil
 	}
 	prefix := strings.TrimPrefix(value, "/")
@@ -39,7 +39,7 @@ func (m Model) completions() []completion {
 	}
 	value := m.input.Value()
 	prefix, ok := strings.CutPrefix(value, "/download ")
-	if m.mode != "" || value == m.completionDismissed || !ok || strings.ContainsAny(prefix, " \t\r\n") {
+	if m.mode != modeNone || value == m.completionDismissed || !ok || strings.ContainsAny(prefix, " \t\r\n") {
 		return matches
 	}
 	prefix = strings.ToLower(prefix)

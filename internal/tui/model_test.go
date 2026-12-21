@@ -92,7 +92,7 @@ func TestQuoteRespectsMessageWidth(t *testing.T) {
 
 func TestLayoutFitsTerminal(t *testing.T) {
 	for _, size := range [][2]int{{36, 14}, {60, 20}, {80, 24}, {120, 40}, {180, 50}} {
-		for _, mode := range []string{"", "help", "rooms", "details", "recover", "search-results"} {
+		for _, mode := range []mode{modeNone, modeHelp, modeRooms, modeDetails, modeRecover, modeSearchResults} {
 			m := demoModel(t)
 			updated, _ := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			m = updated.(Model)
@@ -103,7 +103,7 @@ func TestLayoutFitsTerminal(t *testing.T) {
 			if len(lines) > size[1] {
 				t.Errorf("%v mode %q: height %d exceeds %d", size, mode, len(lines), size[1])
 			}
-			if mode == "" {
+			if mode == modeNone {
 				footer := ansi.Strip(lines[len(lines)-1])
 				if len(lines) != size[1] || !strings.Contains(footer, "●") {
 					t.Errorf("%v: connection footer must occupy the final terminal row, got %q", size, footer)
@@ -123,7 +123,7 @@ func TestLayoutFitsTerminal(t *testing.T) {
 func TestSecretPasteDoesNotReachComposer(t *testing.T) {
 	m := demoModel(t)
 	m.input.SetValue("draft")
-	m.openPrompt("recover")
+	m.openPrompt(modeRecover)
 	updated, _ := m.Update(tea.PasteMsg{Content: "super secret recovery key"})
 	m = updated.(Model)
 	if m.input.Value() != "draft" {
@@ -181,7 +181,7 @@ func TestRoomDraftsAndHistoryAnchor(t *testing.T) {
 }
 func TestHelpScrollsAndQueuedTargetsRejected(t *testing.T) {
 	m := demoModel(t)
-	m.mode = "help"
+	m.mode = modeHelp
 	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	m = updated.(Model)
 	if m.promptIndex == 0 {
@@ -223,7 +223,7 @@ func TestMessageTimeFormat(t *testing.T) {
 		if !strings.Contains(timeline, "@clock:test  "+tc.want) || strings.Contains(timeline, "#1") {
 			t.Fatalf("%s timeline: %s", tc.format, timeline)
 		}
-		m.mode = "search-results"
+		m.mode = modeSearchResults
 		m.search = m.messages
 		if view := ansi.Strip(m.modalView()); !strings.Contains(view, "Nov 24 "+tc.want) {
 			t.Fatalf("%s search: %s", tc.format, view)
@@ -236,7 +236,7 @@ func TestRoomPickerStaysStationaryWhileTyping(t *testing.T) {
 		m := demoModel(t)
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		m = updated.(Model)
-		m.openPrompt("rooms")
+		m.openPrompt(modeRooms)
 		row := func() int {
 			for i, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 				if strings.Contains(line, "Switch conversation") {
@@ -264,7 +264,7 @@ func TestRoomPickerStaysStationaryWhileTyping(t *testing.T) {
 
 func TestRoomPickerSelectionTracksQueryChanges(t *testing.T) {
 	m := demoModel(t)
-	m.openPrompt("rooms")
+	m.openPrompt(modeRooms)
 	press := func(code rune) {
 		updated, _ := m.Update(tea.KeyPressMsg{Code: code})
 		m = updated.(Model)
@@ -287,13 +287,13 @@ func TestRoomPickerSelectionTracksQueryChanges(t *testing.T) {
 }
 
 func TestTabCyclesModalOptions(t *testing.T) {
-	for _, mode := range []string{"rooms", "search-results"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, mode := range []mode{modeRooms, modeSearchResults} {
+		t.Run(string(mode), func(t *testing.T) {
 			m := demoModel(t)
 			m.openPrompt(mode)
 			m.search = []store.Message{{ID: "$first"}, {ID: "$second"}}
 			count := len(m.search)
-			if mode == "rooms" {
+			if mode == modeRooms {
 				count = len(m.filteredRooms())
 			}
 			for _, step := range []struct {

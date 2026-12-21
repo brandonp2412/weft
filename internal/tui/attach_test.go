@@ -28,7 +28,7 @@ func attachFixture(t *testing.T) (Model, string) {
 	}
 	m := demoModel(t)
 	m.command("/attach " + dir)
-	if m.mode != "attach" || m.attach.dir != dir {
+	if m.mode != modeAttach || m.attach.dir != dir {
 		t.Fatalf("picker did not open: mode %q, status %q", m.mode, m.status)
 	}
 	return m, dir
@@ -87,15 +87,15 @@ func TestAttachBrowseAndCaption(t *testing.T) {
 	}
 	// The demo cannot upload, so the screen stays open and says why.
 	m = press(m, enterKey)
-	if m.mode != "attach" || !strings.Contains(m.attach.notice, "Offline demo") {
+	if m.mode != modeAttach || !strings.Contains(m.attach.notice, "Offline demo") {
 		t.Fatalf("upload in demo: mode %q", m.mode)
 	}
 	m = press(m, escKey)
-	if m.mode != "attach" || m.attach.chosen != "" {
+	if m.mode != modeAttach || m.attach.chosen != "" {
 		t.Fatal("first Escape should return to browsing")
 	}
 	m = press(m, escKey)
-	if m.mode != "" || m.attach != nil || m.attachDir != dir || !m.input.Focused() {
+	if m.mode != modeNone || m.attach != nil || m.attachDir != dir || !m.input.Focused() {
 		t.Fatal("second Escape should close the picker and remember the folder")
 	}
 }
@@ -122,22 +122,22 @@ func TestAttachArgumentsAndResults(t *testing.T) {
 	_, dir := attachFixture(t)
 	m := demoModel(t)
 	m.command("/attach " + filepath.Join(dir, "notes.txt"))
-	if m.mode != "attach" || m.attach.chosen == "" {
+	if m.mode != modeAttach || m.attach.chosen == "" {
 		t.Fatal("file argument should go straight to the caption")
 	}
 	screen := m.attach
 	updated, _ := m.Update(attachResultMsg{screen: screen, result: resultMsg{err: errors.New("server says no")}})
 	m = updated.(Model)
-	if m.mode != "attach" || m.attach.notice != "server says no" {
+	if m.mode != modeAttach || m.attach.notice != "server says no" {
 		t.Fatal("failed upload should keep the picker open with the error")
 	}
 	updated, _ = m.Update(attachResultMsg{screen: screen, result: resultMsg{text: "Attachment queued"}})
 	m = updated.(Model)
-	if m.mode != "" || m.status != "Attachment queued" {
+	if m.mode != modeNone || m.status != "Attachment queued" {
 		t.Fatalf("successful upload: mode %q status %q", m.mode, m.status)
 	}
 	m.command("/attach " + filepath.Join(dir, "missing"))
-	if m.mode != "" || !m.statusError {
+	if m.mode != modeNone || !m.statusError {
 		t.Fatal("missing path should report an error")
 	}
 }
@@ -210,7 +210,7 @@ func TestAttachUploadsWithCaption(t *testing.T) {
 	if len(pending) != 1 || pending[0].Content.Body != "the notes" || pending[0].Content.FileName != "notes.txt" {
 		t.Fatalf("queued: %+v (status %q)", pending, m.status)
 	}
-	if m.mode != "" {
+	if m.mode != modeNone {
 		t.Fatal("successful upload should close the picker")
 	}
 }

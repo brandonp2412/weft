@@ -64,7 +64,7 @@ func (m *Model) command(line string) tea.Cmd {
 	case "q", "quit":
 		return tea.Quit
 	case "help":
-		m.mode = "help"
+		m.mode = modeHelp
 		m.input.Blur()
 		return nil
 	case "pin", "unpin":
@@ -95,7 +95,7 @@ func (m *Model) command(line string) tea.Cmd {
 	case "attach":
 		return m.openAttach(arg)
 	case "rooms":
-		m.openPrompt("rooms")
+		m.openPrompt(modeRooms)
 		return nil
 	case "back":
 		m.thread = ""
@@ -104,13 +104,13 @@ func (m *Model) command(line string) tea.Cmd {
 		m.reload()
 		return nil
 	case "search":
-		m.openPrompt("search")
+		m.openPrompt(modeSearch)
 		m.prompt.SetValue(arg)
 		return nil
 	case "history":
 		return m.history()
 	case "whoami":
-		m.mode = "details"
+		m.mode = modeDetails
 		m.details = m.userID()
 		if !m.demo {
 			m.details += fmt.Sprintf("\nDevice: %s\nHomeserver: %s\nFingerprint: %s", m.backend.Client.DeviceID, m.backend.Client.HomeserverURL, m.backend.Crypto.Machine().Fingerprint())
@@ -120,7 +120,7 @@ func (m *Model) command(line string) tea.Cmd {
 		if m.demo {
 			return fail("Recovery is available after login")
 		}
-		m.openPrompt(command)
+		m.openPrompt(mode(command))
 		return nil
 	case "verify":
 		if m.demo {

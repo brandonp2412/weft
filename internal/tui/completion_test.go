@@ -30,7 +30,7 @@ func TestCommandCompletion(t *testing.T) {
 	if got := m.input.Value(); got != "/"+matches[1]+" " {
 		t.Fatalf("completion: %q", got)
 	}
-	if m.mode != "" {
+	if m.mode != modeNone {
 		t.Fatal("completion executed a command")
 	}
 	m.input.SetValue("/help")
@@ -40,7 +40,7 @@ func TestCommandCompletion(t *testing.T) {
 		t.Fatal("escape did not dismiss")
 	}
 	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if updated.(Model).mode != "help" {
+	if updated.(Model).mode != modeHelp {
 		t.Fatal("dismissed command did not execute")
 	}
 }

@@ -109,7 +109,7 @@ type clipboardResult struct {
 
 func (m *Model) pasteClipboard() tea.Cmd {
 	m.clipboardRequest++
-	request, ctx, allowImages := m.clipboardRequest, m.ctx, m.mode == ""
+	request, ctx, allowImages := m.clipboardRequest, m.ctx, m.mode == modeNone
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

@@ -48,16 +48,16 @@ func TestSidebarClickIgnoresOtherAreas(t *testing.T) {
 		name   string
 		x, y   int
 		button tea.MouseButton
-		mode   string
+		mode   mode
 		hidden bool
 	}{
-		{"header", 3, 3, tea.MouseLeft, "", false},
-		{"border", 24, 4, tea.MouseLeft, "", false},
-		{"timeline", 35, 4, tea.MouseLeft, "", false},
-		{"footer", 3, 29, tea.MouseLeft, "", false},
-		{"right click", 3, 4, tea.MouseRight, "", false},
-		{"modal", 3, 4, tea.MouseLeft, "rooms", false},
-		{"hidden sidebar", 3, 4, tea.MouseLeft, "", true},
+		{"header", 3, 3, tea.MouseLeft, modeNone, false},
+		{"border", 24, 4, tea.MouseLeft, modeNone, false},
+		{"timeline", 35, 4, tea.MouseLeft, modeNone, false},
+		{"footer", 3, 29, tea.MouseLeft, modeNone, false},
+		{"right click", 3, 4, tea.MouseRight, modeNone, false},
+		{"modal", 3, 4, tea.MouseLeft, modeRooms, false},
+		{"hidden sidebar", 3, 4, tea.MouseLeft, modeNone, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := demoModel(t)

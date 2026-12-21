@@ -134,7 +134,7 @@ func (m *Model) openAttach(arg string) tea.Cmd {
 	screen := &attachScreen{room: m.current, filter: filter, caption: caption}
 	screen.open(dir)
 	m.clipboardRequest++
-	m.mode, m.attach = "attach", screen
+	m.mode, m.attach = modeAttach, screen
 	m.input.Blur()
 	m.resizeAttach()
 	if file != "" {
@@ -470,7 +470,7 @@ func (m Model) clickAttach(x, y int) (tea.Model, tea.Cmd) {
 // nextAttachPreview decodes one image at a time, so holding an arrow key stays cheap.
 func (m *Model) nextAttachPreview() tea.Cmd {
 	s := m.attach
-	if m.mode != "attach" || s == nil || s.loading || m.attachListWidth() == m.width {
+	if m.mode != modeAttach || s == nil || s.loading || m.attachListWidth() == m.width {
 		return nil
 	}
 	path := s.target()

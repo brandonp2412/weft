@@ -35,6 +35,26 @@ type attachmentResultMsg struct {
 	attachment *stagedAttachment
 	draft      string
 }
+
+// mode is the modal state that owns the keyboard; modeNone means no modal is
+// open and the composer handles input directly.
+type mode string
+
+const (
+	modeNone              mode = ""
+	modeAttach            mode = "attach"
+	modeDetails           mode = "details"
+	modeHelp              mode = "help"
+	modeQuit              mode = "quit"
+	modeRecover           mode = "recover"
+	modeRecoverPassphrase mode = "recover-passphrase"
+	modeRooms             mode = "rooms"
+	modeSearch            mode = "search"
+	modeSearchResults     mode = "search-results"
+	modeSetupKeys         mode = "setup-keys"
+	modeVerification      mode = "verification"
+)
+
 type Model struct {
 	settings              config.Settings
 	viInsert              bool
@@ -57,7 +77,7 @@ type Model struct {
 	selected              string
 	input                 textarea.Model
 	prompt                textinput.Model
-	mode                  string
+	mode                  mode
 	promptIndex           int
 	completionIndex       int
 	completionDismissed   string
@@ -421,7 +441,7 @@ func (m *Model) selectMessage(delta int) {
 	}
 	m.clampScroll()
 }
-func (m *Model) openPrompt(mode string) {
+func (m *Model) openPrompt(mode mode) {
 	m.clipboardRequest++
 	m.mode = mode
 	m.prompt.Reset()
@@ -431,21 +451,21 @@ func (m *Model) openPrompt(mode string) {
 	m.prompt.SetWidth(max(10, min(100, max(28, m.width-8))-6))
 	m.input.Blur()
 	m.prompt.Focus()
-	if mode == "recover" || mode == "recover-passphrase" || mode == "setup-keys" {
+	if mode == modeRecover || mode == modeRecoverPassphrase || mode == modeSetupKeys {
 		m.prompt.EchoMode = textinput.EchoPassword
 		m.prompt.EchoCharacter = '•'
 		m.prompt.Placeholder = "Recovery key (hidden)"
-		if mode == "setup-keys" {
+		if mode == modeSetupKeys {
 			m.prompt.Placeholder = "Account password (hidden)"
 		}
-		if mode == "recover-passphrase" {
+		if mode == modeRecoverPassphrase {
 			m.prompt.Placeholder = "Recovery passphrase (hidden)"
 		}
 	}
 }
 func (m *Model) closePrompt() {
 	m.clipboardRequest++
-	m.mode = ""
+	m.mode = modeNone
 	m.prompt.Reset()
 	m.prompt.Blur()
 	if m.settings.KeyboardMode != "vi" || m.viInsert || m.input.Value() != "" {
@@ -500,7 +520,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Read a chat as soon as it comes into view: opened, uncovered by closing
 	// an overlay, scrolled back to the end, or retried after a failed receipt.
 	_, retry := msg.(readRetryMsg)
-	if retry || next.current != m.current || (m.mode != "" && next.mode == "") || (m.scroll > 0 && next.scroll == 0) {
+	if retry || next.current != m.current || (m.mode != modeNone && next.mode == modeNone) || (m.scroll > 0 && next.scroll == 0) {
 		if read := next.autoRead(); read != nil {
 			cmd = tea.Batch(cmd, read)
 		}
@@ -582,7 +602,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		verification := matrix.Verification(v)
 		m.verification = &verification
 		if v.Stage == "requested" || v.Stage == "sas" {
-			m.mode = "verification"
+			m.mode = modeVerification
 			m.input.Blur()
 		} else if v.Stage == "done" || v.Stage == "cancelled" {
 			m.closePrompt()
@@ -602,14 +622,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.result.err == nil && m.attachment == v.attachment {
 			m.attachment = nil
 			m.attachmentPreview = nil
-			if m.input.Value() == v.draft && m.mode == "" {
+			if m.input.Value() == v.draft && m.mode == modeNone {
 				m.input.Reset()
 			}
 		}
 		return m.Update(v.result)
 	case attachResultMsg:
 		v.screen.sending = false
-		if m.mode == "attach" && m.attach == v.screen {
+		if m.mode == modeAttach && m.attach == v.screen {
 			if v.result.err == nil {
 				m.closeAttach()
 				m.scroll = 0
@@ -642,7 +662,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.switchRoom(v.room)
 			}
 			if v.details != "" {
-				m.mode = "details"
+				m.mode = modeDetails
 				m.details = v.details
 				m.input.Blur()
 			}
@@ -695,7 +715,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if v.image != nil {
-			if m.mode == "" {
+			if m.mode == modeNone {
 				m.attachment = v.image
 				m.attachmentPreview = nil
 				m.status = ""
@@ -715,10 +735,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusError = true
 			return m, nil
 		}
-		if m.mode == "attach" {
+		if m.mode == modeAttach {
 			return m.pasteAttach(v)
 		}
-		if m.mode == "" {
+		if m.mode == modeNone {
 			if path, ok := droppedFile(v.Content); ok {
 				m.clipboardRequest++
 				if m.input.Value() != "" || m.settings.ImagePreviews {
@@ -756,12 +776,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if key == "ctrl+v" {
 			switch m.mode {
-			case "", "attach", "rooms", "search", "recover", "recover-passphrase", "setup-keys":
+			case modeNone, modeAttach, modeRooms, modeSearch, modeRecover, modeRecoverPassphrase, modeSetupKeys:
 				cmd := m.pasteClipboard()
 				return m, cmd
 			}
 		}
-		if m.mode != "" {
+		if m.mode != modeNone {
 			return m.updateModal(v)
 		}
 		switch key {
@@ -855,7 +875,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+q":
 			return m, tea.Quit
 		case "ctrl+k":
-			m.openPrompt("rooms")
+			m.openPrompt(modeRooms)
 			return m, textinput.Blink
 		case "alt+up", "ctrl+p":
 			m.nextRoom(-1)
@@ -899,7 +919,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "f1":
 			m.clipboardRequest++
-			m.mode = "help"
+			m.mode = modeHelp
 			m.input.Blur()
 			return m, nil
 		case "alt+enter", "shift+enter":
@@ -959,10 +979,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		if m.mode == "attach" && v.Button == tea.MouseLeft && m.width >= 36 && m.height >= 14 {
+		if m.mode == modeAttach && v.Button == tea.MouseLeft && m.width >= 36 && m.height >= 14 {
 			return m.clickAttach(v.X, v.Y)
 		}
-		if v.Button != tea.MouseLeft || m.mode != "" || m.width < 36 || m.height < 14 {
+		if v.Button != tea.MouseLeft || m.mode != modeNone || m.width < 36 || m.height < 14 {
 			return m, nil
 		}
 		m.pressSelection(v.X, v.Y)
@@ -1015,7 +1035,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.fullscreenImage != nil {
 			return m, nil
 		}
-		if m.mode == "attach" {
+		if m.mode == modeAttach {
 			if m.attach.chosen == "" {
 				switch v.String() {
 				case "wheelup":
@@ -1037,8 +1057,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	var cmd tea.Cmd
-	if m.mode != "" {
-		if m.mode == "rooms" || m.mode == "search" || m.mode == "recover" || m.mode == "recover-passphrase" || m.mode == "setup-keys" {
+	if m.mode != modeNone {
+		if m.mode == modeRooms || m.mode == modeSearch || m.mode == modeRecover || m.mode == modeRecoverPassphrase || m.mode == modeSetupKeys {
 			before := m.prompt.Value()
 			m.prompt, cmd = m.prompt.Update(msg)
 			if m.prompt.Value() != before {
@@ -1060,10 +1080,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := v.String()
-	if m.mode == "attach" {
+	if m.mode == modeAttach {
 		return m.updateAttach(v)
 	}
-	if m.mode == "quit" {
+	if m.mode == modeQuit {
 		switch key {
 		case "y", "Y":
 			return m, tea.Quit
@@ -1076,7 +1096,7 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closePrompt()
 		return m, nil
 	}
-	if m.mode == "help" || m.mode == "details" {
+	if m.mode == modeHelp || m.mode == modeDetails {
 		if key == "up" {
 			m.promptIndex = max(0, m.promptIndex-1)
 		}
@@ -1094,7 +1114,7 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.mode == "verification" {
+	if m.mode == modeVerification {
 		if m.demo || m.verification == nil {
 			return m, nil
 		}
@@ -1118,9 +1138,9 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "tab" || key == "shift+tab" {
 		var count int
 		switch m.mode {
-		case "rooms":
+		case modeRooms:
 			count = len(m.filteredRooms())
-		case "search-results":
+		case modeSearchResults:
 			count = len(m.search)
 		}
 		if count > 0 {
@@ -1139,21 +1159,21 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if key == "down" {
 		m.promptIndex++
-		if m.mode == "rooms" {
+		if m.mode == modeRooms {
 			m.promptIndex = min(m.promptIndex, max(0, len(m.filteredRooms())-1))
 		}
 		return m, nil
 	}
 	if key == "enter" {
 		switch m.mode {
-		case "rooms":
+		case modeRooms:
 			rooms := m.filteredRooms()
 			if len(rooms) > 0 {
 				m.switchRoom(rooms[min(m.promptIndex, len(rooms)-1)].ID)
 			}
 			m.closePrompt()
 			return m, m.autoRead()
-		case "setup-keys":
+		case modeSetupKeys:
 			password := m.prompt.Value()
 			m.closePrompt()
 			if password == "" {
@@ -1179,15 +1199,15 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				}
 				return resultMsg{details: details, text: "Store your recovery key safely"}
 			}
-		case "recover", "recover-passphrase":
+		case modeRecover, modeRecoverPassphrase:
 			secret := m.prompt.Value()
-			passphrase := m.mode == "recover-passphrase"
+			passphrase := m.mode == modeRecoverPassphrase
 			m.closePrompt()
 			if secret == "" {
 				return m, nil
 			}
 			return m, m.run("Recovery completed", func(ctx context.Context) error { return m.backend.Recover(ctx, secret, passphrase) })
-		case "search":
+		case modeSearch:
 			query := m.prompt.Value()
 			results, e := m.db.Search(m.current, query)
 			if e != nil {
@@ -1195,10 +1215,10 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.search = results
-			m.mode = "search-results"
+			m.mode = modeSearchResults
 			m.promptIndex = 0
 			return m, nil
-		case "search-results":
+		case modeSearchResults:
 			if len(m.search) > 0 {
 				selected := m.search[min(m.promptIndex, len(m.search)-1)]
 				m.thread = ""
@@ -1214,7 +1234,7 @@ func (m Model) updateModal(v tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	if m.mode == "search-results" {
+	if m.mode == modeSearchResults {
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -1252,7 +1272,7 @@ type readResultMsg struct {
 }
 
 func (m *Model) autoRead() tea.Cmd {
-	if !m.settings.ReadReceipts || m.demo || !m.focused || m.mode != "" || m.scroll > 0 || m.current == "" || m.room().Membership != "join" {
+	if !m.settings.ReadReceipts || m.demo || !m.focused || m.mode != modeNone || m.scroll > 0 || m.current == "" || m.room().Membership != "join" {
 		return nil
 	}
 	target := ""

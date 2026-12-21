@@ -53,7 +53,7 @@ func TestViKeyboard(t *testing.T) {
 	}
 	press(tea.KeyEscape, "")
 	press('/', "/")
-	if m.mode != "search" {
+	if m.mode != modeSearch {
 		t.Fatal("search not opened")
 	}
 	m.closePrompt()
@@ -360,15 +360,15 @@ func TestViQuitConfirmation(t *testing.T) {
 			m.input.SetValue("draft")
 			m.viSetPos(2)
 			m = viKeys(m, "q")
-			if m.mode != "quit" || !strings.Contains(m.modalView(), "(y/n)") {
+			if m.mode != modeQuit || !strings.Contains(m.modalView(), "(y/n)") {
 				t.Fatal("q did not open exit confirmation")
 			}
 			m = viKeys(m, "x")
-			if m.mode != "quit" {
+			if m.mode != modeQuit {
 				t.Fatal("unrelated key dismissed confirmation")
 			}
 			m = viKeys(m, cancel)
-			if m.mode != "" || m.viInsert || m.input.Value() != "draft" || m.viPos() != 2 || !m.input.Focused() {
+			if m.mode != modeNone || m.viInsert || m.input.Value() != "draft" || m.viPos() != 2 || !m.input.Focused() {
 				t.Fatal("cancel did not restore draft in normal mode")
 			}
 		})
@@ -388,12 +388,12 @@ func TestViQuitConfirmation(t *testing.T) {
 		t.Fatal("cancel focused empty normal-mode draft")
 	}
 	m = viKeys(m, "i", "q")
-	if m.mode != "" || m.input.Value() != "q" {
+	if m.mode != modeNone || m.input.Value() != "q" {
 		t.Fatal("q intercepted insert mode typing")
 	}
 	normal := demoModel(t)
 	updated, _ := normal.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
-	if updated.(Model).mode != "" || updated.(Model).input.Value() != "q" {
+	if updated.(Model).mode != modeNone || updated.(Model).input.Value() != "q" {
 		t.Fatal("q intercepted normal keyboard typing")
 	}
 }

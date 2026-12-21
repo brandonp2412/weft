@@ -216,7 +216,7 @@ func (m Model) timelinePreview(msg store.Message, columns int) ([]string, sixelT
 }
 
 func (m *Model) nextImagePreview() tea.Cmd {
-	if !m.settings.ImagePreviews || m.backend == nil || m.mode != "" ||
+	if !m.settings.ImagePreviews || m.backend == nil || m.mode != modeNone ||
 		m.previewing != "" || m.width < 36 || m.height < 14 {
 		return nil
 	}

@@ -48,7 +48,7 @@ func (m Model) reactorNames(senders []string) string {
 
 // reactionAt finds the reaction chip drawn at a screen position.
 func (m Model) reactionAt(x, y int) reactionHover {
-	if m.mode != "" || m.fullscreenImage != nil || m.width < 36 || m.height < 14 {
+	if m.mode != modeNone || m.fullscreenImage != nil || m.width < 36 || m.height < 14 {
 		return reactionHover{}
 	}
 	start, end := m.visibleTimeline()

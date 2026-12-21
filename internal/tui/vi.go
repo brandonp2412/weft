@@ -245,7 +245,7 @@ func (m *Model) updateVi(key string) (tea.Cmd, bool) {
 	}
 	switch key {
 	case "q":
-		m.mode = "quit"
+		m.mode = modeQuit
 		m.input.Blur()
 		return nil, true
 	case "i", "enter":
@@ -283,10 +283,10 @@ func (m *Model) updateVi(key string) (tea.Cmd, bool) {
 		m.input.CursorEnd()
 		return cmd, true
 	case "f":
-		m.openPrompt("rooms")
+		m.openPrompt(modeRooms)
 		return textinput.Blink, true
 	case "/":
-		m.openPrompt("search")
+		m.openPrompt(modeSearch)
 		return textinput.Blink, true
 	case "H", "M", "L":
 		top, end := m.visibleTimeline()

@@ -550,9 +550,9 @@ func (m Model) View() tea.View {
 		content, images = m.fullscreenImageView()
 	} else if m.width < 36 || m.height < 14 {
 		content = "weft\nResize the terminal to at least 36 × 14.\nCtrl+C exits."
-	} else if m.mode == "attach" {
+	} else if m.mode == modeAttach {
 		content, images = m.attachView()
-	} else if m.mode != "" {
+	} else if m.mode != modeNone {
 		content = m.modalView()
 	} else {
 		var main string
@@ -579,11 +579,11 @@ func (m Model) modalView() string {
 	lines := []string{}
 	footer := "Esc returns to chat"
 	switch m.mode {
-	case "quit":
+	case modeQuit:
 		title = "Exit weft?"
 		lines = []string{"Are you sure you want to exit? (y/n)"}
 		footer = "y exit · n/Esc cancel"
-	case "rooms":
+	case modeRooms:
 		title = "Switch conversation"
 		lines = append(lines, m.prompt.View(), "")
 		rooms := m.filteredRooms()
@@ -605,19 +605,19 @@ func (m Model) modalView() string {
 			lines = append(lines, "  No matching conversations")
 		}
 		footer = "Tab/↑/↓ choose · Enter switch · Esc cancel"
-	case "setup-keys":
+	case modeSetupKeys:
 		title = "Set up encryption for a new account"
 		lines = []string{"Creates cross-signing and an encrypted server key backup.", "Existing encryption identities will never be replaced.", "", "Enter your account password to authorize setup:", m.prompt.View(), "", "A recovery key will appear once. Save it securely."}
 		footer = "Enter set up · Esc cancel"
-	case "recover", "recover-passphrase":
+	case modeRecover, modeRecoverPassphrase:
 		title = "Restore encryption keys"
 		lines = []string{"Unlock existing secret storage to verify this device", "and restore messages from your server key backup.", "", m.prompt.View(), "", "Your secret is hidden and is never saved to disk."}
 		footer = "Enter restore · Esc cancel"
-	case "search":
+	case modeSearch:
 		title = "Search this conversation"
 		lines = []string{"Search locally cached message text.", "", m.prompt.View()}
 		footer = "Enter search · Esc cancel"
-	case "search-results":
+	case modeSearchResults:
 		title = fmt.Sprintf("Search · %d results", len(m.search))
 		index := min(m.promptIndex, max(0, len(m.search)-1))
 		start := max(0, index-height/2+1)
@@ -633,7 +633,7 @@ func (m Model) modalView() string {
 			lines = []string{"No matches in cached history. Load older messages with PgUp."}
 		}
 		footer = "Tab/↑/↓ choose · Enter jump · Esc cancel"
-	case "verification":
+	case modeVerification:
 		title = "Verify this device"
 		if m.verification != nil {
 			v := m.verification
@@ -647,10 +647,10 @@ func (m Model) modalView() string {
 			}
 		}
 		footer = "a accept · y symbols match · n reject · Esc hide"
-	case "details":
+	case modeDetails:
 		title = "Details"
 		lines = strings.Split(clean(m.details), "\n")
-	case "help":
+	case modeHelp:
 		title = "weft · keyboard & commands"
 		text := helpText
 		if m.settings.KeyboardMode == "vi" {
@@ -665,14 +665,14 @@ func (m Model) modalView() string {
 	}
 	// Details/help use a compact full-screen sheet. Long results remain scrollable.
 	offset := max(0, m.promptIndex)
-	if m.mode == "details" || m.mode == "help" {
+	if m.mode == modeDetails || m.mode == modeHelp {
 		offset = min(offset, max(0, len(wrapped)-height))
 		wrapped = wrapped[offset:]
 	}
 	if len(wrapped) > height {
 		wrapped = wrapped[:height]
 	}
-	if m.mode == "rooms" {
+	if m.mode == modeRooms {
 		// Keep the input and footer stationary as filtering changes the result count.
 		for len(wrapped) < height {
 			wrapped = append(wrapped, "")

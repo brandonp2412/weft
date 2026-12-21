@@ -79,14 +79,14 @@ func TestDropStagesUpload(t *testing.T) {
 	if err := os.WriteFile(path, []byte("image"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"", "recover", "search"} {
+	for _, mode := range []mode{modeNone, modeRecover, modeSearch} {
 		m := demoModel(t)
-		if mode != "" {
+		if mode != modeNone {
 			m.openPrompt(mode)
 		}
 		updated, _ := m.Update(tea.PasteMsg{Content: "'" + path + "'"})
 		m = updated.(Model)
-		if mode == "" {
+		if mode == modeNone {
 			if m.input.Value() != "/upload "+path {
 				t.Fatalf("drop not staged: %q", m.input.Value())
 			}
