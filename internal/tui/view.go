@@ -136,6 +136,9 @@ func (m *Model) renderTimelineAt(now time.Time) {
 		if msg.Kind == "m.emote" {
 			text = "* " + name + " " + text
 		}
+		if msg.Kind == "m.notice" {
+			text = noticeMarker + text
+		}
 		if msg.Redacted {
 			text = "[message deleted]"
 		}
@@ -240,6 +243,10 @@ const (
 	copyMessageButton  = "[Copy to clipboard]"
 	copyMessageColumn  = 6
 	timelineTop        = 3
+	// noticeMarker prefixes m.notice bodies so informational replies — e.g. a
+	// bot answering from the seller's own Matrix account — never read as
+	// something the seller typed.
+	noticeMarker = "ℹ "
 )
 
 func renderMessageBody(text string, width int) []string {

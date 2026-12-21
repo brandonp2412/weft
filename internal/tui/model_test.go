@@ -36,6 +36,28 @@ func TestOpeningThreadSchedulesReadReceipt(t *testing.T) {
 	}
 }
 
+func TestNoticeKindMarkedApart(t *testing.T) {
+	m := demoModel(t)
+	m.demo = false
+	m.backend = &matrix.Backend{Client: &mautrix.Client{UserID: "@brandon:matrix.presley.nz"}}
+	now := time.Now().UnixMilli()
+	sender := "@brandon:matrix.presley.nz"
+	m.messages = []store.Message{
+		{ID: "typed", RoomID: "!ctrl", Sender: sender, Body: "floor bob marley 100", Kind: "m.text", TS: now - 2000},
+		{ID: "notice", RoomID: "!ctrl", Sender: sender, Body: "Large Bob Marley canvas portrait: floor $100 (listed at $150).", Kind: "m.notice", TS: now},
+	}
+	m.renderTimeline()
+	got := ansi.Strip(strings.Join(m.rendered, "\n"))
+	if !strings.Contains(got, noticeMarker+"Large Bob Marley") {
+		t.Fatalf("notice body not marked apart from typed text: %q", got)
+	}
+	for _, line := range strings.Split(got, "\n") {
+		if strings.Contains(line, "floor bob marley 100") && strings.Contains(line, noticeMarker) {
+			t.Fatalf("typed message picked up the notice marker: %q", line)
+		}
+	}
+}
+
 func TestMessageContinuationIndent(t *testing.T) {
 	rows := renderMessageBody("abcdefgh ijkl\nnext line", 12)
 	got := ansi.Strip(strings.Join(rows, "\n"))
