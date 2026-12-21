@@ -463,11 +463,15 @@ func (m Model) mainView() (string, []sixelPlacement) {
 			}
 		}
 	}
-	for _, l := range timeline {
-		rows = append(rows, fit(l, w))
+	for i, l := range timeline {
+		rows = append(rows, m.highlightSelection(fit(l, w), start+i, w))
 	}
 	for len(rows) < height+timelineTop {
 		rows = append(rows, strings.Repeat(" ", w))
+	}
+	if m.toast != "" {
+		bottom := timelineTop + height - 1
+		rows[bottom] = overlayToast(rows[bottom], m.toast, w)
 	}
 	rows = append(rows, m.completionRows()...)
 	contextLine := ""

@@ -338,6 +338,7 @@ func (m *Model) switchRoom(room string) {
 		return
 	}
 	m.clipboardRequest++
+	m.selection = nil
 	m.attachment = nil
 	m.attachmentPreview = nil
 	m.drafts[m.current] = m.input.Value()
