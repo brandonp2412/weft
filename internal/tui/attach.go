@@ -666,5 +666,5 @@ func (m Model) attachView() (string, []sixelPlacement) {
 	rows = append(rows, rule, fit(caption, w),
 		statusStyle.Render(fit("  "+clip(oneLine(status), w-4), w)),
 		dimStyle.Render(fit("  "+clip(footer, w-4), w)))
-	return lipgloss.NewStyle().Width(w).Height(m.height).Background(bg).Render(strings.Join(rows, "\n")), images
+	return lipgloss.NewStyle().Width(w).Height(m.height).Render(strings.Join(rows, "\n")), images
 }

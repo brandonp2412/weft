@@ -68,6 +68,9 @@ type Model struct {
 	verification          *matrix.Verification
 	busy                  bool
 	clipboardRequest      uint64
+	selection             *textSelection // mouse selection over the timeline
+	toast                 string
+	toastID               uint64
 	attach                *attachScreen
 	attachDir             string // folder /attach used last
 	attachment            *stagedAttachment
@@ -948,6 +951,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}()
 		}
 	case tea.MouseClickMsg:
+		m.selection = nil
 		if m.fullscreenImage != nil {
 			if v.Button == tea.MouseLeft {
 				m.fullscreenImage = nil
@@ -960,6 +964,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.Button != tea.MouseLeft || m.mode != "" || m.width < 36 || m.height < 14 {
 			return m, nil
 		}
+		m.pressSelection(v.X, v.Y)
 		start, end := m.visibleTimeline()
 		row := start + v.Y - timelineTop
 		column := v.X - m.sidebarWidth()
@@ -983,7 +988,27 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.MouseMotionMsg:
+		if m.dragSelection(v.X, v.Y) {
+			return m, nil
+		}
 		m.hoverAt(v.X, v.Y)
+		return m, nil
+	case tea.MouseReleaseMsg:
+		return m, m.releaseSelection()
+	case selectionCopiedMsg:
+		if v.err != nil {
+			m.selection = nil
+			m.fail(v.err)
+			return m, nil
+		}
+		return m, m.showToast(copiedToast(v.lines))
+	case toastExpiredMsg:
+		if uint64(v) == m.toastID {
+			m.toast = ""
+			if m.selection != nil && !m.selection.dragging {
+				m.selection = nil
+			}
+		}
 		return m, nil
 	case tea.MouseWheelMsg:
 		if m.fullscreenImage != nil {

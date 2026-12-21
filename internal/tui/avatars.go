@@ -177,9 +177,14 @@ func (m Model) avatarTile(img *image.NRGBA, columns, rows int, background color.
 }
 
 // avatarCell is the two-column text under (or instead of) an avatar picture.
+// A nil background leaves the terminal's own, possibly translucent, one.
 func (m Model) avatarCell(r store.Room, background color.Color) string {
 	if m.avatarPicture(r) != nil {
-		return lipgloss.NewStyle().Background(background).Render(strings.Repeat(" ", avatarColumns))
+		style := lipgloss.NewStyle()
+		if background != nil {
+			style = style.Background(background)
+		}
+		return style.Render(strings.Repeat(" ", avatarColumns))
 	}
 	return lipgloss.NewStyle().Foreground(bg).Background(avatarColor(r.ID)).Bold(true).
 		Render(avatarInitial(oneLine(r.Title())) + " ")
@@ -214,7 +219,7 @@ func (m Model) sidebarAvatars() []sixelPlacement {
 		if img == nil {
 			continue
 		}
-		background := panel
+		var background color.Color = bg
 		if r.ID == m.current {
 			background = line
 		}

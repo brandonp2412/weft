@@ -390,7 +390,7 @@ func (m Model) fullscreenImageView() (string, []sixelPlacement) {
 		width, height := previewSize(bounds.Dx(), bounds.Dy(), m.width, 2*rows)
 		lines = previewLinesSized(thumb, width, height)
 	}
-	style := lipgloss.NewStyle().Width(m.width).Background(bg)
+	style := lipgloss.NewStyle().Width(m.width)
 	content := make([]string, m.height)
 	top := (rows - len(lines)) / 2
 	for y := range rows {

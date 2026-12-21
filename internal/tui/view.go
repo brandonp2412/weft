@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"regexp"
 	"strings"
 	"time"
@@ -370,7 +371,7 @@ func (m Model) sidebar() string {
 			suffix += fmt.Sprintf(" %d", r.Unread)
 		}
 		s := lipgloss.NewStyle().Foreground(ink)
-		background := panel
+		var background color.Color
 		if r.ID == m.current {
 			s = s.Foreground(teal).Background(line).Bold(true)
 			background = line
@@ -386,7 +387,7 @@ func (m Model) sidebar() string {
 		rows = append(rows, "")
 	}
 	rows = append(rows, dimStyle.Render(clip("  "+oneLine(m.userID()), w-2)), dimStyle.Render("  Ctrl+K  Find room"))
-	return lipgloss.NewStyle().Width(w - 1).Height(m.height).Background(panel).BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(line).Render(strings.Join(rows, "\n"))
+	return lipgloss.NewStyle().Width(w - 1).Height(m.height).BorderRight(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(line).Render(strings.Join(rows, "\n"))
 }
 
 // unreadElsewhere is the small-screen count of unread messages outside the open
@@ -536,7 +537,7 @@ func (m Model) mainView() (string, []sixelPlacement) {
 		footer = fit(footer, w-11) + dimStyle.Render("F1  Help  ")
 	}
 	rows = append(rows, fit(footer, w))
-	return lipgloss.NewStyle().Width(w).Height(m.height).Background(bg).Render(strings.Join(rows, "\n")), images
+	return lipgloss.NewStyle().Width(w).Height(m.height).Render(strings.Join(rows, "\n")), images
 }
 func (m Model) View() tea.View {
 	var content string
@@ -673,7 +674,7 @@ func (m Model) modalView() string {
 			wrapped = append(wrapped, "")
 		}
 	}
-	box := lipgloss.NewStyle().Width(width).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(teal).Background(panel).Foreground(ink).Render(accentStyle.Bold(true).Render(title) + "\n\n" + strings.Join(wrapped, "\n") + "\n\n" + dimStyle.Render(clip(footer, width-6)))
+	box := lipgloss.NewStyle().Width(width).Padding(1, 2).Border(lipgloss.RoundedBorder()).BorderForeground(teal).Foreground(ink).Render(accentStyle.Bold(true).Render(title) + "\n\n" + strings.Join(wrapped, "\n") + "\n\n" + dimStyle.Render(clip(footer, width-6)))
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
 }
 
