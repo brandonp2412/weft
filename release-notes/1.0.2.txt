@@ -1,0 +1,1 @@
+Select timeline text with the mouse and copy it to the clipboard. System notices are marked distinctly, chats mark themselves read once they are on screen, a reaction shows who reacted, and small screens gain room pictures plus a cross-room unread count.
