@@ -25,8 +25,8 @@ type capture struct {
 }
 
 var captures = []capture{
-	{name: "kitten-preview", colors: []string{"F0B76F", "B8CDE5", "23211E", "191816"}, kitten: true},
-	{name: "room-picker", colors: []string{"F0B76F", "23211E"}},
+	{name: "kitten-preview", colors: []string{"F0B76F", "B8CDE5", "191816"}, kitten: true},
+	{name: "room-picker", colors: []string{"F0B76F", "191816"}},
 }
 
 var manifestNames = []string{

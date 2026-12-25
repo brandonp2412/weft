@@ -5,7 +5,8 @@ A quiet, warm charcoal workspace for long terminal sessions. Amber is reserved f
 
 ## Tokens
 - Canvas: #191816
-- Sidebar: #23211E
+- Sidebar: the terminal background, so translucent terminals stay even
+- Media preview placeholder: #23211E
 - Divider and selection surface: #403B34
 - Text: #E9E2D5
 - Secondary: #A79E90
